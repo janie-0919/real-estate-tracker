@@ -53,7 +53,7 @@ export default function ComplexByNamePage() {
       return prev;
     }, { scroll: false });
   }, [setSearchParams]);
-  const { toggle: toggleFav, isFavorite } = useFavoriteComplexes();
+  const { toggle: toggleFav, isFavorite, isLoggedIn } = useFavoriteComplexes();
   const faved = isFavorite(name, district);
 
   const { data: transactions, isLoading: txLoading } = useTransactions({
@@ -142,7 +142,7 @@ export default function ComplexByNamePage() {
         <div>
           <h1 className={styles.title}><span>{name}</span><button
               className={`${styles.favBtn} ${faved ? styles.favBtnActive : ''}`}
-              onClick={() => toggleFav(name, district)}
+              onClick={() => (isLoggedIn ? toggleFav(name, district) : navigate('/login'))}
               title={faved ? '즐겨찾기 해제' : '즐겨찾기 추가'}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill={faved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">

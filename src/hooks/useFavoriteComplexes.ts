@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -11,27 +11,13 @@ export interface FavoriteComplex {
 
 const STORAGE_KEY = 'favorite_complexes';
 
-// localStorage 헬퍼
-function loadLocal(): FavoriteComplex[] {
-  if (typeof window === 'undefined') return []; // SSR 가드
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveLocal(items: FavoriteComplex[]) {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-}
-
+/**
+ * 단지 즐겨찾기는 로그인한 사용자만 쓴다 (비로그인은 항상 빈 목록).
+ * 예전 버전이 브라우저(localStorage)에 남긴 항목은 더 이상 쓰지 않으므로 지운다.
+ */
 export function useFavoriteComplexes() {
   const { user, isLoading: authLoading } = useAuth();
   const queryClient = useQueryClient();
-
-  // ── 비로그인: localStorage ──────────────────────────────────
-  const [localFavs, setLocalFavs] = useState<FavoriteComplex[]>(loadLocal);
 
   // ── 로그인: Supabase DB ─────────────────────────────────────
   const { data: dbFavs = [], isLoading: dbLoading } = useQuery({
@@ -52,29 +38,13 @@ export function useFavoriteComplexes() {
     staleTime: 1000 * 60 * 5,
   });
 
-  // 로그인 시 localStorage → DB 마이그레이션 (최초 1회)
+  // 예전에 비로그인 상태로 저장된 로컬 즐겨찾기를 정리한다 (계정으로 옮기지 않는다)
   useEffect(() => {
-    if (!user) return;
-    const local = loadLocal();
-    if (local.length === 0) return;
-
-    // localStorage에 있는 항목을 DB에 추가
-    Promise.allSettled(
-        local.map(fav =>
-            supabase.from('favorites').upsert({
-              user_id: user.id,
-              complex_name: fav.name,
-              district: fav.district,
-            }, { onConflict: 'user_id,complex_name,district' })
-        )
-    ).then(() => {
-      localStorage.removeItem(STORAGE_KEY); // 마이그레이션 후 localStorage 비움
-      queryClient.invalidateQueries({ queryKey: ['favorites', user.id] });
-    });
-  }, [user?.id]);
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  }, []);
 
   // 실제 사용할 favorites (로그인 여부에 따라 분기)
-  const favorites = user ? dbFavs : localFavs;
+  const favorites = user ? dbFavs : [];
 
   // ── toggle ──────────────────────────────────────────────────
   const toggleMutation = useMutation({
@@ -96,20 +66,9 @@ export function useFavoriteComplexes() {
   });
 
   const toggle = useCallback((name: string, district: string) => {
-    if (!user) {
-      // 비로그인: localStorage
-      setLocalFavs(prev => {
-        const exists = prev.some(f => f.name === name && f.district === district);
-        const next = exists
-            ? prev.filter(f => !(f.name === name && f.district === district))
-            : [...prev, { name, district, addedAt: new Date().toISOString() }];
-        saveLocal(next);
-        return next;
-      });
-    } else {
-      toggleMutation.mutate({ name, district });
-    }
-  }, [user, toggleMutation, dbFavs]);
+    if (!user) return; // 비로그인은 저장하지 않는다 (호출하는 쪽에서 로그인으로 안내)
+    toggleMutation.mutate({ name, district });
+  }, [user, toggleMutation]);
 
   // ── isFavorite ──────────────────────────────────────────────
   const isFavorite = useCallback((name: string, district: string) =>
@@ -131,15 +90,8 @@ export function useFavoriteComplexes() {
   });
 
   const remove = useCallback((name: string, district: string) => {
-    if (!user) {
-      setLocalFavs(prev => {
-        const next = prev.filter(f => !(f.name === name && f.district === district));
-        saveLocal(next);
-        return next;
-      });
-    } else {
-      removeMutation.mutate({ name, district });
-    }
+    if (!user) return;
+    removeMutation.mutate({ name, district });
   }, [user, removeMutation]);
 
   // ── clear ───────────────────────────────────────────────────
@@ -154,16 +106,12 @@ export function useFavoriteComplexes() {
   });
 
   const clear = useCallback(() => {
-    if (!user) {
-      setLocalFavs([]);
-      saveLocal([]);
-    } else {
-      clearMutation.mutate();
-    }
+    if (!user) return;
+    clearMutation.mutate();
   }, [user, clearMutation]);
 
   // 인증 확인 중이거나 로그인 사용자의 DB 목록을 받는 중이면 로딩 (빈 상태 깜빡임 방지)
   const isLoading = authLoading || (!!user && dbLoading);
 
-  return { favorites, toggle, isFavorite, remove, clear, isLoading };
+  return { favorites, toggle, isFavorite, remove, clear, isLoading, isLoggedIn: !!user };
 }
