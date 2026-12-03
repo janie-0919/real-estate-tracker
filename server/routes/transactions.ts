@@ -133,37 +133,55 @@ router.get('/list', async (req: Request, res: Response) => {
       return Number.isFinite(n) ? n : undefined;
     };
 
-    let query = supabaseAdmin
-      .from('transactions')
-      .select('*', { count: 'exact' })
-      .in('district_code', codes.length ? codes : SEOUL_CODES);
-
-    if (qs.deal && ['sale', 'lease', 'monthly'].includes(qs.deal)) query = query.eq('deal_type', qs.deal);
+    const deal = qs.deal && ['sale', 'lease', 'monthly'].includes(qs.deal) ? qs.deal : undefined;
     // PostgREST 필터 구문을 깨는 문자( , ( ) % _ \ )는 제거한다
-    const q = (qs.q ?? '').replace(/[,()%_\\*]/g, ' ').trim().slice(0, 40);
-    if (q) query = query.or(`complex_name.ilike.%${q}%,neighborhood.ilike.%${q}%`);
+    const q = (qs.q ?? '').replace(/[,()%_\*]/g, ' ').trim().slice(0, 40);
     const [pmin, pmax, amin, amax, fmin, fmax] = ['pmin', 'pmax', 'amin', 'amax', 'fmin', 'fmax'].map(num);
-    if (pmin !== undefined) query = query.gte('price', pmin);
-    if (pmax !== undefined) query = query.lte('price', pmax);
-    if (amin !== undefined) query = query.gte('area', amin);
-    if (amax !== undefined) query = query.lte('area', amax);
-    if (fmin !== undefined) query = query.gte('floor', fmin);
-    if (fmax !== undefined) query = query.lte('floor', fmax);
+    const districtCodes = codes.length ? codes : SEOUL_CODES;
+
+    // 행 조회와 건수 조회에 같은 조건을 적용한다
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const applyFilters = <T extends { in: any; eq: any; or: any; gte: any; lte: any }>(query: T): T => {
+      let qb = query.in('district_code', districtCodes);
+      if (deal) qb = qb.eq('deal_type', deal);
+      if (q) qb = qb.or(`complex_name.ilike.%${q}%,neighborhood.ilike.%${q}%`);
+      if (pmin !== undefined) qb = qb.gte('price', pmin);
+      if (pmax !== undefined) qb = qb.lte('price', pmax);
+      if (amin !== undefined) qb = qb.gte('area', amin);
+      if (amax !== undefined) qb = qb.lte('area', amax);
+      if (fmin !== undefined) qb = qb.gte('floor', fmin);
+      if (fmax !== undefined) qb = qb.lte('floor', fmax);
+      return qb;
+    };
 
     const from = (page - 1) * size;
-    const { data, error, count } = await query
+    const rowsQuery = applyFilters(supabaseAdmin.from('transactions').select('*'))
       .order(sortCol, { ascending: asc, nullsFirst: false })
       .order('deal_date', { ascending: false })
       .order('id')
       .range(from, from + size - 1);
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as DbRow[];
+
+    // 건수는 정렬·페이지와 무관하므로 조건만 같으면 재사용한다 (페이지를 넘기거나 정렬을 바꿀 때 다시 세지 않는다).
+    // 22만 건 count 는 행 조회보다 느리기 때문에, 캐시가 없으면 행 조회와 동시에 보낸다.
+    const countKey = `txcount:${[districtCodes.join('.'), deal, q, pmin, pmax, amin, amax, fmin, fmax].join('|')}`;
+    const cachedCount = cache.get<number>(countKey); // 없으면 null
+    const countPromise = cachedCount !== null
+      ? Promise.resolve({ count: cachedCount, error: null })
+      : applyFilters(supabaseAdmin.from('transactions').select('id', { count: 'exact', head: true }));
+
+    const [rowsRes, countRes] = await Promise.all([rowsQuery, countPromise]);
+    if (rowsRes.error) throw new Error(rowsRes.error.message);
+    if (countRes.error) throw new Error(countRes.error.message);
+    const total = countRes.count ?? 0;
+    if (cachedCount === null) cache.set(countKey, total, 1000 * 60 * 5);
+    const rows = (rowsRes.data ?? []) as DbRow[];
 
     // 직전 거래가는 별도 엔드포인트(/prev)로 나눠서 받는다. 목록을 먼저 보여주기 위해서다.
     const items = rows.map(rowToTx);
 
-    res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-    return res.json({ success: true, data: { items, total: count ?? 0, page, size } });
+    // 데이터는 수집(1시간 주기) 때만 바뀐다. CDN 에 5분 두고, 그 뒤에도 1시간은 묵은 응답을 먼저 주며 갱신한다.
+    res.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.json({ success: true, data: { items, total, page, size } });
   } catch (err) {
     console.error('[/api/transactions/list]', err);
     return res.status(500).json({ success: false, error: '실거래 목록 조회에 실패했습니다.' });
