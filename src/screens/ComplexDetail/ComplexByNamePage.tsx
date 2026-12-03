@@ -4,7 +4,7 @@
  * 실거래 데이터 기반 단지 상세 페이지 (mock 데이터 없이 공공API만 사용)
  */
 import { useMemo, useState } from 'react';
-import { useSearchParams, Link } from '@/compat/router';
+import { useSearchParams, useNavigate, Link } from '@/compat/router';
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -28,7 +28,8 @@ const PAGE_SIZE = 20;
 
 export default function ComplexByNamePage() {
   const [searchParams] = useSearchParams();
-  const name     = searchParams.get('name') ?? '';
+  const navigate = useNavigate();
+  const name    = searchParams.get('name') ?? '';
   const district = searchParams.get('district') ?? '';
   const districtCode = district ? SEOUL_DISTRICT_CODE_MAP[district] : undefined;
 
@@ -83,6 +84,12 @@ export default function ComplexByNamePage() {
     avg: d.avgPrice,
   })) ?? [];
 
+  // 이전 기록이 없으면(링크로 직접 진입 등) 해당 지역 목록으로 이동
+  const handleBack = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate(district ? `/listings?district=${encodeURIComponent(district)}` : '/');
+  };
+
   if (!name || !district) {
     return (
       <div className={styles.page}>
@@ -93,14 +100,23 @@ export default function ComplexByNamePage() {
 
   return (
     <div className={styles.page}>
-      {/* Breadcrumb */}
-      <nav className={styles.breadcrumb}>
-        <Link to="/">대시보드</Link>
-        <span>/</span>
-        <Link to={`/listings?district=${encodeURIComponent(district)}`}>{district}</Link>
-        <span>/</span>
-        <span>{name}</span>
-      </nav>
+      <div className={styles.topBar}>
+        <button type="button" className={styles.backBtn} onClick={handleBack}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          뒤로
+        </button>
+
+        {/* Breadcrumb */}
+        <nav className={styles.breadcrumb}>
+          <Link to="/">대시보드</Link>
+          <span>/</span>
+          <Link to={`/listings?district=${encodeURIComponent(district)}`}>{district}</Link>
+          <span>/</span>
+          <span>{name}</span>
+        </nav>
+      </div>
 
       {/* Header */}
       <div className={styles.header}>

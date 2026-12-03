@@ -13,6 +13,30 @@
 }
 
 // ── Breadcrumb ───────────────────────────────────────────────────
+.topBar {
+  @include flex(row, flex-start, center, $spacing-3);
+  flex-wrap: wrap;
+}
+
+.backBtn {
+  @include button-reset;
+  @include flex(row, flex-start, center, $spacing-1);
+  padding: $spacing-1 $spacing-3 $spacing-1 $spacing-2;
+  border: 1px solid $color-border;
+  border-radius: $radius-full;
+  background: $color-bg-surface;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  color: $color-text-secondary;
+  cursor: pointer;
+  transition: color $transition-fast, background $transition-fast;
+
+  &:hover {
+    color: $color-text-primary;
+    background: $color-gray-100;
+  }
+}
+
 .breadcrumb {
   @include flex(row, flex-start, center, $spacing-2);
   font-size: $font-size-sm;
