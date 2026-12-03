@@ -204,7 +204,7 @@ export default function ComplexByNamePage() {
                     domain={['auto', 'auto']}
                   />
                   <Tooltip formatter={(val: number) => [formatPrice(val), '실거래가']} />
-                  <Scatter dataKey="price" fill="#2563eb" opacity={0.7} />
+                  <Scatter dataKey="price" fill="#2558ec" opacity={0.7} />
                 </ComposedChart>
               </ResponsiveContainer>
             ) : (

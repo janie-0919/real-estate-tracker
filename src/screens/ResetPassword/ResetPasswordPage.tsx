@@ -62,7 +62,7 @@ export default function ResetPasswordPage() {
               이메일의 링크를 통해 접속했는지 확인해 주세요.
             </p>
             <div style={{ marginTop: '1.5rem' }}>
-              <Link to="/login" style={{ color: '#2563eb', fontSize: '0.9rem' }}>로그인 페이지로 돌아가기</Link>
+              <Link to="/login" style={{ color: '#2558ec', fontSize: '0.9rem' }}>로그인 페이지로 돌아가기</Link>
             </div>
           </div>
         </div>
@@ -76,9 +76,9 @@ export default function ResetPasswordPage() {
         <div className={styles.container}>
           <Link to="/" className={styles.logo}>
             <svg width="36" height="36" viewBox="0 0 32 32">
-              <rect width="32" height="32" rx="6" fill="#2563EB" />
+              <rect width="32" height="32" rx="6" fill="#2558EC" />
               <path d="M6 22L16 10L26 22H6Z" fill="white" opacity="0.9" />
-              <rect x="12" y="16" width="8" height="6" fill="#1E40AF" />
+              <rect x="12" y="16" width="8" height="6" fill="#1D46C6" />
             </svg>
             <span>서울 아파트 트래커</span>
           </Link>
@@ -102,9 +102,9 @@ export default function ResetPasswordPage() {
       <div className={styles.container}>
         <Link to="/" className={styles.logo}>
           <svg width="36" height="36" viewBox="0 0 32 32">
-            <rect width="32" height="32" rx="6" fill="#2563EB" />
+            <rect width="32" height="32" rx="6" fill="#2558EC" />
             <path d="M6 22L16 10L26 22H6Z" fill="white" opacity="0.9" />
-            <rect x="12" y="16" width="8" height="6" fill="#1E40AF" />
+            <rect x="12" y="16" width="8" height="6" fill="#1D46C6" />
           </svg>
           <span>서울 아파트 트래커</span>
         </Link>

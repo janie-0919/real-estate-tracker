@@ -36,7 +36,9 @@ async function request<T>(path: string, params?: Record<string, string | number 
     }
   }
 
-  const res = await fetch(url.toString());
+  // 서버 렌더링 중에는 Next 데이터 캐시를 쓰지 않는다. 오래된 응답이 SSR 결과에 박히는 것을 막는다.
+  // (브라우저에서는 백엔드가 내려주는 Cache-Control 을 그대로 따른다)
+  const res = await fetch(url.toString(), typeof window === 'undefined' ? { cache: 'no-store' } : undefined);
   const json = await res.json();
 
   if (!res.ok || !json.success) {
@@ -145,20 +147,69 @@ export interface RebMarketStat {
 
 // ── 대시보드 통합 응답 타입 ───────────────────────────────────────
 
+export interface MonthlyPoint {
+  /** YYYY-MM */
+  ym: string;
+  count: number;
+  /** 1평당 중위가(만원). 표본이 너무 적으면 null */
+  medianPpp: number | null;
+  /** 신고가 아직 마무리되지 않은 달 (건수가 실제보다 적다) */
+  partial: boolean;
+}
+
+export interface DistrictSummaryRow extends DistrictSummary {
+  /** 최근 30일 1평당 중위가(만원) */
+  medianPpp: number | null;
+  /** 신고 마무리 구간 기준 전월 대비 1평당 중위가 변동률(%). 표본 부족 시 null */
+  changePct: number | null;
+  /** 비교 구간 거래가 적어 changePct 를 계산하지 않았다 */
+  lowSample: boolean;
+  monthly: MonthlyPoint[];
+}
+
 export interface DashboardData {
-  /** 서울 25개 구별 실거래 요약 */
-  districtSummary: DistrictSummary[];
-  /** 서울 최고가 단지 TOP 4 */
-  topComplexes: (ComplexStat & { district: string })[];
-  /** 전국 실거래 요약 통계 */
-  nationalStats: {
-    totalCount: number;
-    avgPrice: number;
-    maxPrice: number;
-    topDistrict: { district: string; count: number } | null;
+  asOf: {
+    latestDealDate: string | null;
+    lastFetchedAt: string | null;
+    from: string;
+    to: string;
+    changeFrom: string;
+    changeTo: string;
   };
-  /** 강남·마포·용산 최근 실거래 (각 최대 4건) */
-  recentTx: Record<string, RealTransaction[]>;
+  kpi: {
+    /** changePct 는 changeFrom~changeTo 구간(changeCount건)을 직전 30일과 비교한 값 */
+    count: { value: number; changePct: number | null; changeCount: number };
+    medianPpp: { value: number | null; changePct: number | null };
+    maxPrice: { value: number; complexName: string; district: string; neighborhood: string } | null;
+    topDistrict: { district: string; count: number; share: number } | null;
+  };
+  /** 서울 전체 월별 추이 (오래된 달 → 최근 달) */
+  monthly: MonthlyPoint[];
+  /** 서울 25개 구 요약 (최근 30일 신고분) */
+  districtSummary: DistrictSummaryRow[];
+  empty: boolean;
+}
+
+/** 주목할 거래: 최근 신고가 갱신 / 직전 거래 대비 큰 폭 하락 */
+export interface Highlight {
+  id: string;
+  kind: 'high' | 'drop';
+  complexName: string;
+  district: string;
+  neighborhood: string;
+  area: number;
+  floor: number | null;
+  price: number;
+  dealDate: string;
+  prevPrice: number;
+  prevDate: string;
+  changePct: number;
+}
+
+/** 구 단위 최근 실거래 + 같은 단지·면적의 직전 거래가 */
+export interface RecentTransaction extends RealTransaction {
+  prevPrice: number | null;
+  prevDate: string | null;
 }
 
 export interface SearchResult {
@@ -337,6 +388,36 @@ export const api = {
       '/transactions/latest',
       { items: JSON.stringify(items) },
     );
+  },
+
+  /** 주목할 거래 (신고가·급락) */
+  getHighlights() {
+    return request<Highlight[]>('/dashboard/highlights');
+  },
+
+  /** 실거래 목록 (필터·정렬·페이지는 서버에서 처리) */
+  getTransactionList(params: {
+    district?: string; deal?: string; q?: string;
+    pmin?: number; pmax?: number; amin?: number; amax?: number; fmin?: number; fmax?: number;
+    sort?: string; dir?: string; page?: number; size?: number;
+  }) {
+    return request<{ items: RealTransaction[]; total: number; page: number; size: number }>(
+      '/transactions/list',
+      params as Record<string, string | number | undefined>,
+    );
+  },
+
+  /** 거래 id 목록의 직전 거래가 (같은 단지·면적·유형) */
+  getPrevTrades(ids: string[]) {
+    return request<Record<string, { prevPrice: number | null; prevDate: string | null }>>(
+      '/transactions/prev',
+      { ids: JSON.stringify(ids) },
+    );
+  },
+
+  /** 구 단위 최근 실거래 (직전 거래가 포함) */
+  getRecentByDistrict(params: { district: string; dealType: 'sale' | 'lease' | 'monthly'; limit?: number }) {
+    return request<RecentTransaction[]>('/transactions/recent', params);
   },
 
   /** 단지명 검색 (DB 조회 — 구 선택 불필요, district는 선택 필터) */

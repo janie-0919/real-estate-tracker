@@ -23,7 +23,7 @@
   @include flex(row, flex-start, center, $spacing-1);
   padding: $spacing-1 $spacing-3 $spacing-1 $spacing-2;
   border: 1px solid $color-border;
-  border-radius: $radius-full;
+  border-radius: $radius-sm;
   background: $color-bg-surface;
   font-size: $font-size-sm;
   font-weight: $font-weight-medium;

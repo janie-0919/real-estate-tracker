@@ -1,0 +1,88 @@
+@use 'styles/tokens' as *;
+@use 'styles/mixins' as *;
+
+.page {
+  @include flex(column, flex-start, stretch, $spacing-6);
+  max-width: 860px;
+  padding-bottom: $spacing-16;
+}
+
+.head {
+  @include flex(column, flex-start, flex-start, $spacing-2);
+}
+
+.back {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+
+  &:hover {
+    color: $color-text-primary;
+    text-decoration: underline;
+  }
+}
+
+.title {
+  font-size: $font-size-2xl;
+  font-weight: $font-weight-bold;
+  color: $color-text-primary;
+}
+
+.lead {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.panel {
+  @include card;
+  padding: $spacing-5;
+}
+
+.h2 {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
+  color: $color-text-primary;
+  margin-bottom: $spacing-3;
+}
+
+.list > div {
+  @include flex(row, flex-start, baseline, $spacing-4);
+  padding: $spacing-3 0;
+  border-top: 1px solid $color-border;
+  font-size: $font-size-sm;
+
+  @media (max-width: #{$bp-sm}) {
+    flex-direction: column;
+    gap: $spacing-1;
+  }
+}
+
+.list dt {
+  flex: 0 0 88px;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-semibold;
+  color: $color-text-secondary;
+}
+
+.list dd {
+  color: $color-text-primary;
+  line-height: $line-height-relaxed;
+}
+
+.faqItem {
+  border-top: 1px solid $color-border;
+
+  summary {
+    padding: $spacing-3 0;
+    font-size: $font-size-sm;
+    font-weight: $font-weight-semibold;
+    color: $color-text-primary;
+    cursor: pointer;
+  }
+
+  p {
+    padding: 0 0 $spacing-3;
+    font-size: $font-size-sm;
+    line-height: $line-height-relaxed;
+    color: $color-text-secondary;
+  }
+}

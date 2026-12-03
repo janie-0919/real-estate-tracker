@@ -1,458 +1,529 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@/compat/router';
-import type { RealTransaction, DashboardData } from '@/services/api';
 import { parseSearchQuery, buildListingsUrl, buildSearchUrl } from '@/utils/search';
+import { api, type DashboardData, type DistrictSummaryRow, type RecentTransaction, type Highlight } from '@/services/api';
 import { formatPrice } from '@/utils/format';
 import { useDashboard } from '@/hooks/useDashboard';
-import TransactionCard from '@/components/listings/TransactionCard';
+import { useFavoriteDistricts } from '@/hooks/useFavoriteDistricts';
+import { Skeleton } from '@/components/ui/Skeleton';
+import MarketFlow from './MarketFlow';
+import Sparkline from './Sparkline';
+import ApartmentIllustration from './ApartmentIllustration';
 import styles from './HomePage.module.scss';
 
 const REGION_DEFAULT_COUNT = 5;
+const DEFAULT_RECENT_DISTRICTS = ['서울 강남구', '서울 마포구', '서울 용산구'];
+const MAX_RECENT_TABS = 4;
+const HIGHLIGHT_VISIBLE = 6;
+const SQM_PER_PYEONG = 3.3058;
 
-// ── Skeleton 컴포넌트 ──────────────────────────────────────────────
-function SkeletonCard() {
-  return <div className={styles.skeletonCard} aria-hidden />;
+type DealType = 'sale' | 'lease' | 'monthly';
+const DEAL_LABEL: Record<DealType, string> = { sale: '매매', lease: '전세', monthly: '월세' };
+type SortKey = 'count' | 'avgPrice' | 'medianPpp' | 'changePct';
+
+/** 표 안에서는 '만원' 대신 '만'으로 통일 (예: 3,081만, 1억 109만) */
+const won = (manwon: number) => formatPrice(manwon).replace(/만원$/, '만');
+
+const shortName = (district: string) => district.replace('서울 ', '');
+
+/** 'YYYY-MM-DD' → 'MM.DD' */
+const shortDate = (d: string) => d.slice(5).replace('-', '.');
+
+function formatFetchedAt(iso: string | null): string | null {
+  if (!iso) return null;
+  const parts = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(new Date(iso));
+  const get = (t: string) => parts.find(p => p.type === t)?.value ?? '';
+  return `${get('year')}.${get('month')}.${get('day')} ${get('hour')}:${get('minute')}`;
 }
 
-function SkeletonRow() {
-  return <tr className={styles.skeletonRow} aria-hidden><td colSpan={5}><div className={styles.skeletonLine} /></td></tr>;
+function daysAgo(dateStr: string): string {
+  const days = Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000);
+  if (days <= 0) return '오늘';
+  if (days < 7) return `${days}일 전`;
+  if (days < 30) return `${Math.floor(days / 7)}주 전`;
+  return `${Math.floor(days / 30)}개월 전`;
 }
 
-function filterByDealType(txs: RealTransaction[] | undefined, tab: 'sale' | 'lease' | 'monthly') {
-  if (!txs) return [];
-  return txs.filter(t => t.dealType === tab).slice(0, 4);
+/** 상승=빨강, 하락=파랑. 가격이 아니라 '변화'에만 색을 쓴다. */
+function Change({ pct, suffix = '전월 대비' }: { pct: number | null; suffix?: string }) {
+  if (pct === null) return <span className={styles.changeNone} title="비교하는 두 구간 중 거래가 30건 미만이라 변화율을 계산하지 않았습니다">표본 적음</span>;
+  if (pct === 0) return <span className={styles.changeNone}>변동 없음 {suffix}</span>;
+  const up = pct > 0;
+  return (
+    <span className={up ? styles.up : styles.down}>
+      <span aria-hidden>{up ? '▲' : '▼'}</span> {Math.abs(pct).toFixed(1)}%
+      <span className={styles.changeSuffix}> {suffix}</span>
+    </span>
+  );
 }
 
-interface HomePageProps {
-  initialDashboard?: DashboardData;
+function pricePerPyeong(t: RecentTransaction): string {
+  if (t.dealType !== 'sale' || !t.area) return '—';
+  return won(Math.round(t.price / (t.area / SQM_PER_PYEONG)));
 }
 
-export default function HomePage({ initialDashboard }: HomePageProps) {
-  const [searchValue, setSearchValue] = useState('');
-  const [showAllRegions, setShowAllRegions] = useState(false);
-  const [gangnamTab, setGangnamTab] = useState<'sale' | 'lease' | 'monthly'>('sale');
-  const [mapoTab, setMapoTab] = useState<'sale' | 'lease' | 'monthly'>('sale');
-  const [yongsanTab, setYongsanTab] = useState<'sale' | 'lease' | 'monthly'>('sale');
+function PrevDiff({ t }: { t: RecentTransaction }) {
+  if (t.prevPrice === null) return <span className={styles.muted}>—</span>;
+  const diff = t.price - t.prevPrice;
+  if (diff === 0) return <span className={styles.muted}>보합</span>;
+  return (
+    <span className={diff > 0 ? styles.up : styles.down}>
+      <span aria-hidden>{diff > 0 ? '▲' : '▼'}</span> {won(Math.abs(diff))}
+    </span>
+  );
+}
+
+// ── 최근 실거래 (지역 탭 하나 + 거래유형 하나) ─────────────────────
+function RecentTransactions({ districts }: { districts: string[] }) {
+  const [districtTab, setDistrictTab] = useState(districts[0]);
+  const [deal, setDeal] = useState<DealType>('sale');
+  const district = districts.includes(districtTab) ? districtTab : districts[0];
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['recent-tx', district, deal],
+    queryFn: () => api.getRecentByDistrict({ district, dealType: deal, limit: 8 }),
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+  });
+
+  const priceHeader = deal === 'sale' ? '거래가' : deal === 'lease' ? '보증금' : '보증금 / 월세';
+
+  return (
+    <section className={styles.panel} aria-labelledby="recent-title">
+      <div className={styles.panelHead}>
+        <h2 id="recent-title" className={styles.panelTitle}>최근 실거래</h2>
+        <div className={styles.segment} role="tablist" aria-label="거래유형">
+          {(Object.keys(DEAL_LABEL) as DealType[]).map(type => (
+            <button
+              key={type}
+              role="tab"
+              aria-selected={deal === type}
+              className={`${styles.segmentBtn} ${deal === type ? styles.segmentActive : ''}`}
+              onClick={() => setDeal(type)}
+            >
+              {DEAL_LABEL[type]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.tabs} role="tablist" aria-label="지역">
+        {districts.map(d => (
+          <button
+            key={d}
+            role="tab"
+            aria-selected={d === district}
+            className={`${styles.tab} ${d === district ? styles.tabActive : ''}`}
+            onClick={() => setDistrictTab(d)}
+          >
+            {shortName(d)}
+          </button>
+        ))}
+      </div>
+
+      <div className={styles.tableScroll}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th className={styles.left}>단지</th>
+              <th className={styles.num}>전용면적</th>
+              <th className={styles.num}>층</th>
+              <th className={styles.num}>{priceHeader}</th>
+              <th className={styles.num}>1평당</th>
+              <th className={styles.num}>직전 거래 대비</th>
+              <th className={styles.num}>계약</th>
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <tr key={i} aria-hidden>
+                  <td colSpan={7}><Skeleton height={20} /></td>
+                </tr>
+              ))
+            ) : (data ?? []).length === 0 ? (
+              <tr>
+                <td colSpan={7} className={styles.empty}>
+                  {isError ? '불러오지 못했습니다. 잠시 후 다시 시도해 주세요.' : `${shortName(district)}의 ${DEAL_LABEL[deal]} 거래 데이터가 아직 없습니다.`}
+                </td>
+              </tr>
+            ) : (
+              (data ?? []).map(t => (
+                <tr key={t.id}>
+                  <td className={styles.left}>
+                    <Link
+                      to={`/complex-detail?name=${encodeURIComponent(t.complexName)}&district=${encodeURIComponent(t.district)}`}
+                      className={styles.complexLink}
+                    >
+                      {t.complexName}
+                    </Link>
+                    <span className={styles.sub}>
+                      {t.neighborhood}{t.buildYear ? ` · ${t.buildYear}년` : ''}
+                    </span>
+                  </td>
+                  <td className={styles.num}>{t.area.toFixed(1)}㎡</td>
+                  <td className={styles.num}>{t.floor}층</td>
+                  <td className={`${styles.num} ${styles.strong}`}>
+                    {t.dealType === 'monthly' && t.monthlyRent
+                      ? `${formatPrice(t.price)} / ${t.monthlyRent.toLocaleString()}만`
+                      : formatPrice(t.price)}
+                  </td>
+                  <td className={styles.num}>{pricePerPyeong(t)}</td>
+                  <td className={styles.num}><PrevDiff t={t} /></td>
+                  <td className={`${styles.num} ${styles.muted}`}>{daysAgo(t.dealDate)}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className={styles.panelFoot}>
+        <Link
+          to={`/listings?district=${encodeURIComponent(district)}${deal === 'sale' ? '' : `&deal=${deal}`}`}
+          className={styles.seeAll}
+        >
+          {shortName(district)} 실거래 전체 보기 →
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+// ── 구별 현황 ───────────────────────────────────────────────────
+function DistrictTable({ rows, loading }: { rows: DistrictSummaryRow[]; loading: boolean }) {
+  const [sortKey, setSortKey] = useState<SortKey>('avgPrice');
+  const [desc, setDesc] = useState(true);
+  const [showAll, setShowAll] = useState(false);
+
+  const sorted = useMemo(() => {
+    const val = (r: DistrictSummaryRow) =>
+      sortKey === 'changePct' ? r.changePct ?? -Infinity : sortKey === 'medianPpp' ? r.medianPpp ?? -Infinity : r[sortKey];
+    return [...rows].sort((a, b) => (desc ? val(b) - val(a) : val(a) - val(b)));
+  }, [rows, sortKey, desc]);
+
+  const visible = showAll ? sorted : sorted.slice(0, REGION_DEFAULT_COUNT);
+  // 막대 길이는 최고 평균가 대비 비율 (0부터 시작해야 가격 차이가 실제 비율로 보인다)
+  const maxAvg = Math.max(1, ...rows.map(r => r.avgPrice));
+  const barWidth = (v: number) => (v / maxAvg) * 100;
+
+  const onSort = (key: SortKey) => {
+    if (key === sortKey) setDesc(d => !d);
+    else { setSortKey(key); setDesc(true); }
+  };
+  const th = (key: SortKey, label: string, align: 'num' | 'left' = 'num') => (
+    <th className={styles[align]} aria-sort={sortKey === key ? (desc ? 'descending' : 'ascending') : 'none'}>
+      <button className={styles.sortBtn} onClick={() => onSort(key)}>
+        {label}<span aria-hidden className={styles.sortMark}>{sortKey === key ? (desc ? '↓' : '↑') : ''}</span>
+      </button>
+    </th>
+  );
+
+  return (
+    <section className={styles.panel} aria-labelledby="district-title">
+      <div className={styles.panelHead}>
+        <div>
+          <h2 id="district-title" className={styles.panelTitle}>구별 현황</h2>
+          <p className={styles.panelSub}>최근 30일 · 열 제목을 누르면 정렬됩니다 · 전월 대비는 1평당 중위가 기준</p>
+        </div>
+      </div>
+      <div className={styles.tableScroll}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th className={styles.left}>지역</th>
+              {th('count', '거래 건수')}
+              {th('avgPrice', '평균 실거래가', 'left')}
+              {th('medianPpp', '1평당 중위가')}
+              {th('changePct', '전월 대비')}
+              <th className={styles.num}>최저가</th>
+              <th className={styles.num}>최고가</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              Array.from({ length: REGION_DEFAULT_COUNT }).map((_, i) => (
+                <tr key={i} aria-hidden><td colSpan={7}><Skeleton height={20} /></td></tr>
+              ))
+            ) : visible.map(r => (
+              <tr key={r.district}>
+                <td className={styles.left}>
+                  <Link to={`/listings?district=${encodeURIComponent(r.district)}`} className={styles.complexLink}>
+                    {shortName(r.district)}
+                  </Link>
+                </td>
+                <td className={styles.num}>{r.count > 0 ? `${r.count.toLocaleString()}건` : '—'}</td>
+                <td className={styles.left}>
+                  <span className={styles.avgCell}>
+                    <span className={styles.strong}>{r.avgPrice > 0 ? formatPrice(r.avgPrice) : '—'}</span>
+                    <span className={styles.bar} aria-hidden>
+                      <span className={styles.barFill} style={{ width: `${r.avgPrice > 0 ? barWidth(r.avgPrice) : 0}%` }} />
+                    </span>
+                  </span>
+                </td>
+                <td className={styles.num}>{r.medianPpp ? won(r.medianPpp) : '—'}</td>
+                <td className={styles.num}><Change pct={r.changePct} suffix="" /></td>
+                <td className={styles.num}>{r.minPrice > 0 ? formatPrice(r.minPrice) : '—'}</td>
+                <td className={styles.num}>{r.maxPrice > 0 ? formatPrice(r.maxPrice) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > REGION_DEFAULT_COUNT && (
+        <div className={styles.panelFoot}>
+          <button className={styles.linkBtn} onClick={() => setShowAll(v => !v)}>
+            {showAll ? '접기' : `${rows.length}개 구 전체 보기 →`}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ── 주목할 거래 ─────────────────────────────────────────────────
+function HighlightsPanel() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['highlights'],
+    queryFn: () => api.getHighlights(),
+    staleTime: 1000 * 60 * 10,
+    refetchOnWindowFocus: false,
+  });
+
+  return (
+    <section className={styles.panel} aria-labelledby="hl-title">
+      <div className={styles.panelHead}>
+        <div>
+          <h2 id="hl-title" className={styles.panelTitle}>주목할 거래</h2>
+          <p className={styles.panelSub}>최근 2주 · 같은 단지·면적의 과거 거래와 비교</p>
+        </div>
+      </div>
+      <ul className={styles.hlList}>
+        {isLoading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <li key={i} className={styles.hlItem} aria-hidden><Skeleton height={36} /></li>
+          ))
+        ) : (data ?? []).length === 0 ? (
+          <li className={styles.hint}>
+            {isError ? '불러오지 못했습니다.' : '최근 2주 동안 눈에 띄는 거래가 없습니다.'}
+          </li>
+        ) : (
+          (data ?? []).slice(0, HIGHLIGHT_VISIBLE).map((h: Highlight) => (
+            <li key={h.id} className={styles.hlItem}>
+              <span className={`${styles.hlBadge} ${h.kind === 'high' ? styles.hlHigh : styles.hlDrop}`}>
+                {h.kind === 'high' ? '▲ 신고가' : '▼ 하락'}
+              </span>
+              <div className={styles.hlMain}>
+                <Link
+                  to={`/complex-detail?name=${encodeURIComponent(h.complexName)}&district=${encodeURIComponent(h.district)}`}
+                  className={styles.complexLink}
+                >
+                  {h.complexName}
+                </Link>
+                <span className={styles.sub}>
+                  {shortName(h.district)} {h.neighborhood} · {h.area.toFixed(1)}㎡{h.floor ? ` ${h.floor}층` : ''} · 직전 {won(h.prevPrice)}
+                </span>
+              </div>
+              <div className={styles.hlPrice}>
+                <span className={styles.strong}>{won(h.price)}</span>
+                <span className={h.changePct > 0 ? styles.up : styles.down}>
+                  {h.changePct > 0 ? '+' : '−'}{Math.abs(h.changePct).toFixed(1)}% · {daysAgo(h.dealDate)}
+                </span>
+              </div>
+            </li>
+          ))
+        )}
+      </ul>
+      <p className={styles.hlNote}>층·동·거래 조건에 따라 가격이 달라질 수 있어, 직전 거래와의 차이는 참고용입니다.</p>
+    </section>
+  );
+}
+
+// ── 관심 지역 ───────────────────────────────────────────────────
+function FavoriteDistricts({ favorites, rows }: { favorites: string[]; rows: DistrictSummaryRow[] }) {
+  const items = favorites
+    .map(f => rows.find(r => r.district === f))
+    .filter((r): r is DistrictSummaryRow => !!r);
+
+  return (
+    <section className={styles.panel} aria-labelledby="fav-title">
+      <div className={styles.panelHead}>
+        <h2 id="fav-title" className={styles.panelTitle}>내 관심 지역</h2>
+      </div>
+      {items.length === 0 ? (
+        <p className={styles.hint}>사이드바의 ‘관심 지역’에서 ‘편집’을 눌러 구를 추가하면 여기에 평균가와 변화가 표시됩니다.</p>
+      ) : (
+        <ul className={styles.favList}>
+          {items.map(r => (
+            <li key={r.district}>
+              <Link to={`/listings?district=${encodeURIComponent(r.district)}`} className={styles.favRow}>
+                <span className={styles.favName}>
+                  {shortName(r.district)}
+                  <span className={styles.favMeta}>최근 30일 {r.count.toLocaleString()}건</span>
+                </span>
+                <span className={styles.favSpark}><Sparkline points={r.monthly} /></span>
+                <span className={styles.favValue}>{r.medianPpp ? won(r.medianPpp) : '—'}<small>/평</small></span>
+                <span className={styles.favChange}><Change pct={r.changePct} suffix="" /></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const QUICK_DISTRICTS = ['서울 강남구', '서울 서초구', '서울 송파구', '서울 마포구', '서울 용산구', '서울 성동구'];
+
+/** 첫 화면 상단: 문구 + 큰 검색창 + 바로가기 + 일러스트 */
+function Intro({ fetchedAt, quick }: { fetchedAt: string | null; quick: string[] }) {
+  const [value, setValue] = useState('');
   const navigate = useNavigate();
 
-  // ✅ 단 1번의 API 요청으로 대시보드 전체 데이터 수신
-  // 서버에서 미리 가져온 initialDashboard가 있으면 로딩 스켈레톤 없이 바로 실데이터로 렌더링됨
-  const { data: dashboard, isLoading } = useDashboard(initialDashboard);
-
-  const districtSummary = dashboard?.districtSummary;
-  const topComplexes    = dashboard?.topComplexes;
-  const nationalStats   = dashboard?.nationalStats;
-  const gangnamTx       = dashboard?.recentTx?.['서울 강남구'];
-  const mapoTx          = dashboard?.recentTx?.['서울 마포구'];
-  const yongsanTx       = dashboard?.recentTx?.['서울 용산구'];
-
-  // ── 서울 통계 계산 ──
-  const seoulTotalTx = districtSummary?.reduce((sum, d) => sum + d.count, 0) ?? 0;
-  const seoulDistrictsWithData = districtSummary?.filter(d => d.avgPrice > 0) ?? [];
-  const seoulAvgPrice = seoulDistrictsWithData.length > 0
-    ? Math.round(seoulDistrictsWithData.reduce((sum, d) => sum + d.avgPrice, 0) / seoulDistrictsWithData.length)
-    : 0;
-  const seoulMaxPrice = districtSummary?.length ? Math.max(...districtSummary.map(d => d.maxPrice)) : 0;
-  const seoulTopDistrict = districtSummary?.slice().sort((a, b) => b.count - a.count)[0];
-
-  // ── 8개 통계 카드 ──
-  const STAT_CARDS: { label: string; value: string; sub: string; category: 'seoul' | 'national' }[] = [
-    {
-      category: 'seoul',
-      label: '이번달 서울 실거래',
-      value: isLoading ? '...' : `${seoulTotalTx.toLocaleString()}건`,
-      sub: '국토부 실거래 데이터',
-    },
-    {
-      category: 'national',
-      label: '이번달 전국 실거래',
-      value: isLoading ? '...' : (nationalStats ? `${nationalStats.totalCount.toLocaleString()}건` : '-'),
-      sub: '전국 시군구 집계',
-    },
-    {
-      category: 'seoul',
-      label: '서울 평균 실거래가',
-      value: isLoading ? '...' : (seoulAvgPrice > 0 ? formatPrice(seoulAvgPrice) : '-'),
-      sub: '매매 기준 (최근 1개월)',
-    },
-    {
-      category: 'national',
-      label: '전국 평균 실거래가',
-      value: isLoading ? '...' : (nationalStats?.avgPrice ? formatPrice(nationalStats.avgPrice) : '-'),
-      sub: '매매 기준 (최근 1개월)',
-    },
-    {
-      category: 'seoul',
-      label: '서울 최고 실거래가',
-      value: isLoading ? '...' : (seoulMaxPrice > 0 ? formatPrice(seoulMaxPrice) : '-'),
-      sub: '서울 전체 단지 기준',
-    },
-    {
-      category: 'national',
-      label: '전국 최고 실거래가',
-      value: isLoading ? '...' : (nationalStats?.maxPrice ? formatPrice(nationalStats.maxPrice) : '-'),
-      sub: '전국 시군구 기준',
-    },
-    {
-      category: 'seoul',
-      label: '서울 거래 활발 지역',
-      value: isLoading ? '...' : (seoulTopDistrict ? seoulTopDistrict.district.replace('서울 ', '') : '-'),
-      sub: seoulTopDistrict ? `${seoulTopDistrict.count}건 거래` : '집계 중',
-    },
-    {
-      category: 'national',
-      label: '전국 거래 활발 지역',
-      value: isLoading ? '...' : (nationalStats?.topDistrict?.district ?? '-'),
-      sub: nationalStats?.topDistrict ? `${nationalStats.topDistrict.count}건 거래` : '집계 중',
-    },
-  ];
-
-  const handleSearch = (e: React.FormEvent) => {
+  const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchValue.trim()) return;
-    const { district, query } = parseSearchQuery(searchValue.trim());
+    if (!value.trim()) return;
+    const { district, query } = parseSearchQuery(value.trim());
     navigate(query ? buildSearchUrl(district, query) : buildListingsUrl(district, query));
   };
 
   return (
+    <section className={styles.intro} aria-label="아파트 검색">
+      <div className={styles.introTop}>
+        <span className={styles.introBadge}>서울 25개 자치구 실거래 데이터</span>
+        <span className={styles.introUpdated}>
+          {fetchedAt && <>{fetchedAt.slice(5)} 업데이트 · </>}
+          <Link to="/guide" className={styles.introLink}>데이터 기준</Link>
+        </span>
+      </div>
+
+      <h1 className={styles.headline}>
+        <span className={styles.headlineAccent}>어떤 아파트를</span>
+        <span>찾고 계신가요?</span>
+      </h1>
+      <p className={styles.introSub}>관심 있는 아파트의 실거래가와 가격 흐름을 확인하세요.</p>
+
+      <ApartmentIllustration className={styles.introArt} />
+
+      <form className={styles.introSearch} onSubmit={onSubmit} role="search">
+        <input
+          type="search"
+          value={value}
+          onChange={e => setValue(e.target.value)}
+          placeholder="아파트명 또는 지역명을 입력하세요."
+          aria-label="아파트명 또는 지역명 검색"
+        />
+        <svg className={styles.introSearchIcon} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+          <circle cx="11" cy="11" r="7.5" />
+          <path d="M21 21l-4.6-4.6" strokeLinecap="round" />
+        </svg>
+        <button type="submit">검색</button>
+      </form>
+
+      <div className={styles.introChips}>
+        <span className={styles.introChipsLabel}>바로가기</span>
+        {quick.map(d => (
+          <Link key={d} to={`/listings?district=${encodeURIComponent(d)}`} className={styles.introChip}>
+            {shortName(d)}
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default function HomePage({ initialDashboard }: { initialDashboard?: DashboardData }) {
+  const { data: dashboard, isLoading } = useDashboard(initialDashboard);
+  const { favorites } = useFavoriteDistricts();
+
+  const rows = dashboard?.districtSummary ?? [];
+  const kpi = dashboard?.kpi;
+  const asOf = dashboard?.asOf;
+
+  // 관심 지역이 첫 화면을 결정한다. 없으면 기본 지역.
+  const recentDistricts = useMemo(() => {
+    const seoulFavs = favorites.filter(f => f.startsWith('서울 ')).slice(0, MAX_RECENT_TABS);
+    return seoulFavs.length > 0 ? seoulFavs : DEFAULT_RECENT_DISTRICTS;
+  }, [favorites]);
+
+  const fetchedAt = formatFetchedAt(asOf?.lastFetchedAt ?? null);
+
+  // 바로가기 칩: 관심 지역을 먼저, 모자라면 인기 구로 채운다
+  const quickDistricts = useMemo(
+    () => [...new Set([...favorites.filter(f => f.startsWith('서울 ')), ...QUICK_DISTRICTS])].slice(0, 6),
+    [favorites],
+  );
+
+  return (
     <div className={styles.page}>
-      {/* Hero Search */}
-      <section className={styles.hero}>
-        <div className={styles.heroContent}>
-          <h1 className={styles.heroTitle}>
-            부동산 매물을 스마트하게<br />
-            <span className={styles.highlight}>모니터링</span>하세요
-          </h1>
-          <p className={styles.heroSub}>
-            실시간 가격 변동 추적 · 실거래가 비교 · 급매 탐지 · 맞춤 알림
-          </p>
-          <form className={styles.heroSearch} onSubmit={handleSearch}>
-            <div className={styles.searchBox}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="11" cy="11" r="8" />
-                <path d="M21 21l-4.35-4.35" />
-              </svg>
-              <input
-                type="search"
-                placeholder="단지명, 지역, 주소를 검색하세요 (예: 래미안 원베일리, 서초구)"
-                value={searchValue}
-                onChange={e => setSearchValue(e.target.value)}
-              />
-              <button type="submit">검색</button>
+      <Intro fetchedAt={fetchedAt} quick={quickDistricts} />
+
+      {/* KPI 4 */}
+      <section className={styles.kpiGrid} aria-label="핵심 지표">
+        {isLoading || !kpi ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className={styles.kpiCard} aria-hidden>
+              <Skeleton height={14} width="40%" />
+              <Skeleton height={32} width="70%" />
+              <Skeleton height={14} width="50%" />
             </div>
-          </form>
-          <div className={styles.quickLinks}>
-            <span>빠른 검색:</span>
-            {[
-              '서울 강남구', '서울 서초구', '서울 마포구', '서울 성동구',
-              '서울 용산구', '서울 송파구', '서울 영등포구', '서울 노원구',
-            ].map(d => (
-              <Link key={d} to={`/listings?district=${encodeURIComponent(d)}`} className={styles.quickLink}>
-                {d.replace('서울 ', '')}
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Stat Cards */}
-      <section className={styles.section}>
-        <div className={styles.statGrid}>
-          {STAT_CARDS.map(stat => (
-            <div key={stat.label} className={styles.statCard}>
-              <span className={`${styles.statCategory} ${stat.category === 'national' ? styles.statCategoryNational : ''}`}>
-                {stat.category === 'national' ? '전국' : '서울'}
-              </span>
-              <p className={styles.statLabel}>{stat.label}</p>
-              <p className={styles.statValue}>{stat.value}</p>
-              <p className={styles.statChange}>{stat.sub}</p>
+          ))
+        ) : (
+          <>
+            <div className={styles.kpiCard}>
+              <p className={styles.kpiLabel}>최근 30일 거래</p>
+              <p className={styles.kpiValue}>{kpi.count.value.toLocaleString()}<small>건</small></p>
+              <p className={styles.kpiSub}><Change pct={kpi.count.changePct} /></p>
+              {asOf && <p className={styles.kpiBasis}>{shortDate(asOf.changeFrom)}~{shortDate(asOf.changeTo)} 신고 완료분({kpi.count.changeCount.toLocaleString()}건) 기준</p>}
             </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Region Summary */}
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.sectionTitle}>지역별 현황</h2>
-          <Link to="/listings" className={styles.seeAll}>전체 보기 →</Link>
-        </div>
-        <div className={styles.regionTable}>
-          {isLoading ? (
-            <table>
-              <thead>
-                <tr><th>지역</th><th>거래 건수</th><th>평균 실거래가</th><th>최저가</th><th>최고가</th></tr>
-              </thead>
-              <tbody>
-                {Array.from({ length: REGION_DEFAULT_COUNT }).map((_, i) => (
-                  <SkeletonRow key={i} />
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>지역</th>
-                  <th>거래 건수</th>
-                  <th>평균 실거래가</th>
-                  <th>최저가</th>
-                  <th>최고가</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(showAllRegions
-                  ? districtSummary ?? []
-                  : (districtSummary ?? []).slice(0, REGION_DEFAULT_COUNT)
-                ).map(r => (
-                  <tr key={r.district}>
-                    <td>
-                      <Link to={`/listings?district=${encodeURIComponent(r.district)}`} className={styles.districtLink}>
-                        {r.district}
-                      </Link>
-                    </td>
-                    <td>{r.count > 0 ? `${r.count}건` : '-'}</td>
-                    <td>{r.avgPrice > 0 ? formatPrice(r.avgPrice) : '-'}</td>
-                    <td>{r.minPrice > 0 ? formatPrice(r.minPrice) : '-'}</td>
-                    <td>{r.maxPrice > 0 ? formatPrice(r.maxPrice) : '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          {/* 모바일 카드 리스트 */}
-          <div className={styles.regionCardList}>
-            {(showAllRegions
-                    ? districtSummary ?? []
-                    : (districtSummary ?? []).slice(0, REGION_DEFAULT_COUNT)
-            ).map(r => (
-                <div key={r.district} className={styles.regionCard}>
+            <div className={styles.kpiCard}>
+              <p className={styles.kpiLabel}>1평당 중위가</p>
+              <p className={styles.kpiValue}>{kpi.medianPpp.value ? won(kpi.medianPpp.value) : '—'}</p>
+              <p className={styles.kpiSub}><Change pct={kpi.medianPpp.changePct} /></p>
+              {asOf && <p className={styles.kpiBasis}>{shortDate(asOf.changeFrom)}~{shortDate(asOf.changeTo)} 기준 · 평균이 아닌 중위값</p>}
+            </div>
+            <div className={styles.kpiCard}>
+              <p className={styles.kpiLabel}>최고 실거래가</p>
+              <p className={styles.kpiValue}>{kpi.maxPrice ? formatPrice(kpi.maxPrice.value) : '—'}</p>
+              <p className={styles.kpiSub}>
+                {kpi.maxPrice ? (
                   <Link
-                      to={`/listings?district=${encodeURIComponent(r.district)}`}
-                      className={styles.regionCardName}
+                    to={`/complex-detail?name=${encodeURIComponent(kpi.maxPrice.complexName)}&district=${encodeURIComponent(kpi.maxPrice.district)}`}
+                    className={styles.complexLink}
                   >
-                    {r.district}
+                    {kpi.maxPrice.complexName} · {kpi.maxPrice.neighborhood}
                   </Link>
-                  <div className={styles.regionCardStats}>
-                    <div className={styles.regionCardStat}>
-                      <span className={styles.regionCardStatLabel}>거래 건수</span>
-                      <span className={styles.regionCardStatValue}>{r.count > 0 ? `${r.count}건` : '-'}</span>
-                    </div>
-                    <div className={styles.regionCardStat}>
-                      <span className={styles.regionCardStatLabel}>평균 실거래가</span>
-                      <span className={styles.regionCardStatValue}>{r.avgPrice > 0 ? formatPrice(r.avgPrice) : '-'}</span>
-                    </div>
-                    <div className={styles.regionCardStat}>
-                      <span className={styles.regionCardStatLabel}>최저가</span>
-                      <span className={styles.regionCardStatValue}>{r.minPrice > 0 ? formatPrice(r.minPrice) : '-'}</span>
-                    </div>
-                    <div className={styles.regionCardStat}>
-                      <span className={styles.regionCardStatLabel}>최고가</span>
-                      <span className={styles.regionCardStatValue}>{r.maxPrice > 0 ? formatPrice(r.maxPrice) : '-'}</span>
-                    </div>
-                  </div>
-                </div>
-            ))}
-          </div>
-
-          {(districtSummary ?? []).length > REGION_DEFAULT_COUNT && (
-            <button
-              className={styles.showMoreBtn}
-              onClick={() => setShowAllRegions(prev => !prev)}
-            >
-              {showAllRegions
-                ? '▲ 접기'
-                : `▼ 더보기 (+${(districtSummary?.length ?? 0) - REGION_DEFAULT_COUNT}개 지역)`}
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* 서울 최고가 실거래 단지 */}
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.sectionTitle}>서울 최고가 실거래 단지 TOP 4</h2>
-        </div>
-        {isLoading ? (
-          <div className={styles.listingGrid}>
-            {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
-          </div>
-        ) : (topComplexes ?? []).length > 0 ? (
-          <div className={styles.listingGrid}>
-            {(topComplexes ?? []).map(c => (
-              <Link
-                key={`${c.complexName}_${c.neighborhood}`}
-                to={`/complex-detail?name=${encodeURIComponent(c.complexName)}&district=${encodeURIComponent(c.district)}`}
-                style={{ textDecoration: 'none', color: 'inherit' }}
-              >
-                <div className={styles.statCard}>
-                  <p className={styles.statLabel}>{c.district.replace('서울 ', '')} · {c.neighborhood}</p>
-                  <p className={styles.statValue} style={{ fontSize: '1rem' }}>{c.complexName}</p>
-                  <p style={{ fontSize: '1.125rem', fontWeight: 700, color: '#1d4ed8', margin: '0.5rem 0 0.25rem' }}>
-                    최고 {formatPrice(c.maxPrice)}
-                  </p>
-                  <p className={styles.statChange}>
-                    평균 {formatPrice(c.avgPrice)} · {c.transactionCount}건
-                  </p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>데이터가 없습니다.</p>
+                ) : '집계 중'}
+              </p>
+            </div>
+            <div className={styles.kpiCard}>
+              <p className={styles.kpiLabel}>거래가 가장 많은 구</p>
+              <p className={styles.kpiValue}>{kpi.topDistrict ? shortName(kpi.topDistrict.district) : '—'}</p>
+              <p className={styles.kpiSub}>
+                {kpi.topDistrict
+                  ? `${kpi.topDistrict.count.toLocaleString()}건 · 서울 거래의 ${(kpi.topDistrict.share * 100).toFixed(1)}%`
+                  : '집계 중'}
+              </p>
+            </div>
+          </>
         )}
       </section>
 
-      {/* 강남구 최근 실거래 */}
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.sectionTitle}>강남구 최근 실거래</h2>
-          <Link to="/listings?district=서울 강남구" className={styles.seeAll}>더 보기 →</Link>
-        </div>
-        <div className={styles.dealTabs}>
-          {(['sale', 'lease', 'monthly'] as const).map(type => (
-              <button
-                  key={type}
-                  className={`${styles.dealTab} ${gangnamTab === type ? styles.dealTabActive : ''}`}
-                  onClick={() => setGangnamTab(type)}
-              >
-                {type === 'sale' ? '매매' : type === 'lease' ? '전세' : '월세'}
-              </button>
-          ))}
-        </div>
-        {isLoading ? (
-            <div className={styles.listingGrid}>
-              {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
-            </div>
-        ) : filterByDealType(gangnamTx, gangnamTab).length > 0 ? (
-            <div className={styles.listingGrid}>
-              {filterByDealType(gangnamTx, gangnamTab).map((t, idx) => (
-                  <TransactionCard key={`${t.id}_${idx}`} transaction={t} />
-              ))}
-            </div>
-        ) : (
-            <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>데이터가 없습니다.</p>
-        )}
-      </section>
+      {dashboard && dashboard.monthly.length > 0 && <MarketFlow monthly={dashboard.monthly} />}
 
-      {/* 마포구 최근 실거래 */}
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.sectionTitle}>마포구 최근 실거래</h2>
-          <Link to="/listings?district=서울 마포구" className={styles.seeAll}>더 보기 →</Link>
-        </div>
-        <div className={styles.dealTabs}>
-          {(['sale', 'lease', 'monthly'] as const).map(type => (
-              <button
-                  key={type}
-                  className={`${styles.dealTab} ${mapoTab === type ? styles.dealTabActive : ''}`}
-                  onClick={() => setMapoTab(type)}
-              >
-                {type === 'sale' ? '매매' : type === 'lease' ? '전세' : '월세'}
-              </button>
-          ))}
-        </div>
-        {isLoading ? (
-            <div className={styles.listingGrid}>
-              {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
-            </div>
-        ) : filterByDealType(mapoTx, mapoTab).length > 0 ? (
-            <div className={styles.listingGrid}>
-              {filterByDealType(mapoTx, mapoTab).map((t, idx) => (
-                  <TransactionCard key={`${t.id}_${idx}`} transaction={t} />
-              ))}
-            </div>
-        ) : (
-            <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>데이터가 없습니다.</p>
-        )}
-      </section>
+      <div className={styles.topGrid}>
+        <FavoriteDistricts favorites={favorites} rows={rows} />
+        <HighlightsPanel />
+      </div>
 
-      {/* 용산구 최근 실거래 */}
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.sectionTitle}>용산구 최근 실거래</h2>
-          <Link to="/listings?district=서울 용산구" className={styles.seeAll}>더 보기 →</Link>
-        </div>
-        <div className={styles.dealTabs}>
-          {(['sale', 'lease', 'monthly'] as const).map(type => (
-              <button
-                  key={type}
-                  className={`${styles.dealTab} ${yongsanTab === type ? styles.dealTabActive : ''}`}
-                  onClick={() => setYongsanTab(type)}
-              >
-                {type === 'sale' ? '매매' : type === 'lease' ? '전세' : '월세'}
-              </button>
-          ))}
-        </div>
-        {isLoading ? (
-            <div className={styles.listingGrid}>
-              {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
-            </div>
-        ) : filterByDealType(yongsanTx, yongsanTab).length > 0 ? (
-            <div className={styles.listingGrid}>
-              {filterByDealType(yongsanTx, yongsanTab).map((t, idx) => (
-                  <TransactionCard key={`${t.id}_${idx}`} transaction={t} />
-              ))}
-            </div>
-        ) : (
-            <p style={{ color: '#6b7280', fontSize: '0.875rem' }}>데이터가 없습니다.</p>
-        )}
-      </section>
+      <DistrictTable rows={rows} loading={isLoading && rows.length === 0} />
 
-      {/* 데이터 안내 */}
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.sectionTitle}>실거래가 데이터는 이렇게 만들어집니다</h2>
-        </div>
-        <p className={styles.infoText}>
-          서울 아파트 트래커는 국토교통부 아파트 실거래가 공개시스템 API를 주기적으로 수집해
-          지역별·단지별로 집계합니다. 표시되는 금액은 등기 접수일이 아닌 <strong>신고 시점</strong> 기준이며,
-          계약 해제(취소)로 신고된 건은 통계에서 제외합니다.
-        </p>
-        <p className={styles.infoText}>
-          매매·전세·월세 세 가지 거래유형을 구분해서 보여드리며, 평균가·최고가·최저가는 이상치를
-          별도로 걸러내지 않은 원본 집계값입니다. 실제 시세 판단의 참고 자료로 활용하시되, 계약 전에는
-          국토교통부 원본 데이터와 등기부등본 등을 함께 확인하시길 권장합니다.
-        </p>
-      </section>
-
-      {/* FAQ */}
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.sectionTitle}>자주 묻는 질문</h2>
-        </div>
-        <dl className={styles.faqList}>
-          <div className={styles.faqItem}>
-            <dt className={styles.faqQuestion}>Q. 실거래가와 매물 호가는 어떻게 다른가요?</dt>
-            <dd className={styles.faqAnswer}>
-              실거래가는 실제로 계약이 체결되어 국토교통부에 신고된 금액이고, 부동산 매물 사이트의
-              호가는 매도인이 희망하는 가격입니다. 서울 아파트 트래커는 신고 완료된 실거래가만 다룹니다.
-            </dd>
-          </div>
-          <div className={styles.faqItem}>
-            <dt className={styles.faqQuestion}>Q. 데이터는 얼마나 자주 업데이트되나요?</dt>
-            <dd className={styles.faqAnswer}>
-              국토교통부 공개 API의 갱신 주기에 맞춰 정기적으로 재수집합니다. 계약 신고 이후 실제
-              공개 데이터에 반영되기까지 며칠 정도 지연이 발생할 수 있습니다.
-            </dd>
-          </div>
-          <div className={styles.faqItem}>
-            <dt className={styles.faqQuestion}>Q. 계약이 취소된 거래도 통계에 포함되나요?</dt>
-            <dd className={styles.faqAnswer}>
-              아니요. 계약 해제로 신고된 건은 집계에서 제외하여, 실제 유효한 거래만 통계에 반영합니다.
-            </dd>
-          </div>
-          <div className={styles.faqItem}>
-            <dt className={styles.faqQuestion}>Q. 서울 외 지역 데이터도 볼 수 있나요?</dt>
-            <dd className={styles.faqAnswer}>
-              네. 서울 주요 구의 상세 실거래 내역과 별도로, 전국 시군구 단위의 집계 통계도 함께
-              제공합니다.
-            </dd>
-          </div>
-        </dl>
-      </section>
+      <RecentTransactions districts={recentDistricts} />
     </div>
   );
 }

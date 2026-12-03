@@ -1,10 +1,7 @@
 import { useState } from 'react';
 import type { FilterState } from '@/types';
 import Button from '@/components/ui/Button';
-import { SEOUL_DISTRICT_NAMES } from '@/data/districts';
 import styles from './ListingFilter.module.scss';
-
-const DISTRICTS = SEOUL_DISTRICT_NAMES;
 
 interface ListingFilterProps {
   filter: FilterState;
@@ -17,13 +14,6 @@ export default function ListingFilter({ filter, onChange, onReset }: ListingFilt
 
   const update = <K extends keyof FilterState>(key: K, value: FilterState[K]) => {
     onChange({ ...filter, [key]: value });
-  };
-
-  const toggleDistrict = (district: string) => {
-    const next = filter.districts.includes(district)
-      ? filter.districts.filter(d => d !== district)
-      : [...filter.districts, district];
-    update('districts', next);
   };
 
   return (
@@ -62,22 +52,6 @@ export default function ListingFilter({ filter, onChange, onReset }: ListingFilt
       {/* Expanded filters */}
       {isExpanded && (
         <div className={styles.expandedFilters}>
-          {/* Districts */}
-          <div className={styles.filterGroup}>
-            <label className={styles.groupLabel}>지역</label>
-            <div className={styles.districtGrid}>
-              {DISTRICTS.map(d => (
-                <button
-                  key={d}
-                  className={`${styles.districtBtn} ${filter.districts.includes(d) ? styles.active : ''}`}
-                  onClick={() => toggleDistrict(d)}
-                >
-                  {d.replace('서울 ', '')}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Price range */}
           <div className={styles.rangeGrid}>
             <div className={styles.filterGroup}>

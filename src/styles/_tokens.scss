@@ -3,16 +3,17 @@
 // ============================================================
 
 // Color Palette
-$color-primary-50: #eff6ff;
-$color-primary-100: #dbeafe;
-$color-primary-200: #bfdbfe;
-$color-primary-300: #93c5fd;
-$color-primary-400: #60a5fa;
-$color-primary-500: #3b82f6;
-$color-primary-600: #2563eb;
-$color-primary-700: #1d4ed8;
-$color-primary-800: #1e40af;
-$color-primary-900: #1e3a8a;
+// 브랜드 블루: 홈 상단 일러스트의 파랑 계열에 맞춰 조정
+$color-primary-50: #f3f7ff;
+$color-primary-100: #dde8ff;
+$color-primary-200: #c6d9f7;
+$color-primary-300: #a9c7ff;
+$color-primary-400: #6085f6;
+$color-primary-500: #3a6af0;
+$color-primary-600: #2558ec;
+$color-primary-700: #1d46c6;
+$color-primary-800: #19399f;
+$color-primary-900: #142d7a;
 
 $color-success-50: #f0fdf4;
 $color-success-100: #dcfce7;
@@ -31,9 +32,9 @@ $color-warning-100: #fef3c7;
 $color-warning-500: #f59e0b;
 $color-warning-600: #d97706;
 
-$color-gray-50: #f9fafb;
-$color-gray-100: #f3f4f6;
-$color-gray-200: #e5e7eb;
+$color-gray-50: #f7f9fd;
+$color-gray-100: #eef2f9;
+$color-gray-200: #e2e8f2;
 $color-gray-300: #d1d5db;
 $color-gray-400: #9ca3af;
 $color-gray-500: #6b7280;
@@ -43,11 +44,11 @@ $color-gray-800: #1f2937;
 $color-gray-900: #111827;
 
 // Semantic Colors
-$color-bg-base: #f9fafb;
+$color-bg-base: #f4f7fc;
 $color-bg-surface: #ffffff;
 $color-bg-overlay: rgba(0, 0, 0, 0.5);
-$color-border: #e5e7eb;
-$color-border-focus: #3b82f6;
+$color-border: #e2e8f2;
+$color-border-focus: #3a6af0;
 $color-text-primary: #111827;
 $color-text-secondary: #6b7280;
 $color-text-tertiary: #9ca3af;
@@ -56,7 +57,7 @@ $color-text-inverse: #ffffff;
 
 // Price change colors
 $color-price-up: #ef4444;
-$color-price-down: #2563eb;
+$color-price-down: #2558ec;
 $color-price-neutral: #6b7280;
 
 // Typography
@@ -97,9 +98,9 @@ $spacing-16: 4rem;     // 64px
 
 // Border Radius
 $radius-sm: 0.25rem;   // 4px
-$radius-md: 0.5rem;    // 8px
-$radius-lg: 0.75rem;   // 12px
-$radius-xl: 1rem;      // 16px
+$radius-md: 0.25rem;   // 4px (전체 공통: 카드·버튼·입력창은 모두 4px)
+$radius-lg: 0.25rem;   // 4px
+$radius-xl: 0.25rem;   // 4px
 $radius-full: 9999px;
 
 // Shadow

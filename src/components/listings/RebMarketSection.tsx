@@ -117,7 +117,7 @@ function StatCard({ stat }: { stat: RebMarketStat }) {
               <Line
                 type="monotone"
                 dataKey="value"
-                stroke={stat.changeRate !== null && stat.changeRate < 0 ? '#2563eb' : '#16a34a'}
+                stroke={stat.changeRate !== null && stat.changeRate < 0 ? '#2558ec' : '#16a34a'}
                 strokeWidth={2}
                 dot={false}
                 activeDot={{ r: 3 }}

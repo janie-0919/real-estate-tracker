@@ -43,14 +43,17 @@ export default function Header() {
         <div className={styles.inner}>
           <Link to="/" className={styles.logo}>
             <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
-              <rect width="32" height="32" rx="6" fill="#2563EB" />
+              <rect width="32" height="32" rx="6" fill="#2558EC" />
               <path d="M6 22L16 10L26 22H6Z" fill="white" opacity="0.9" />
-              <rect x="12" y="16" width="8" height="6" fill="#1E40AF" />
+              <rect x="12" y="16" width="8" height="6" fill="#1D46C6" />
             </svg>
             <span className={styles.logoText}>서울 아파트 트래커</span>
           </Link>
 
-          <form className={styles.searchForm} onSubmit={handleSearch}>
+          <form
+            className={`${styles.searchForm} ${location.pathname === '/' ? styles.searchHidden : ''}`}
+            onSubmit={handleSearch}
+          >
             <div className={styles.searchBox}>
               <svg className={styles.searchIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" />
@@ -67,7 +70,7 @@ export default function Header() {
           </form>
 
           <nav className={styles.nav}>
-            <Link to="/listings" className={styles.navLink}>매물 목록</Link>
+            <Link to="/listings" className={styles.navLink}>실거래 목록</Link>
             <Link to="/favorites" className={styles.navLink}>즐겨찾기</Link>
             <Link to="/alerts" className={styles.navLink}>알림 설정</Link>
             {authLoading ? (
@@ -139,7 +142,7 @@ export default function Header() {
               <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
               <polyline points="9 22 9 12 15 12 15 22" />
             </svg>
-            매물 목록
+            실거래 목록
           </Link>
           <Link to="/favorites" className={styles.drawerNavLink}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

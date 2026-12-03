@@ -1,626 +1,320 @@
 @use 'styles/tokens' as *;
 @use 'styles/mixins' as *;
 
+// 실거래 목록. 대시보드와 같은 규칙: 흰 카드 + 얇은 보더, 숫자는 오른쪽 정렬,
+// 색은 상승(빨강)/하락(파랑)과 선택 상태에만 쓴다.
+
 .page {
   @include flex(column, flex-start, stretch, $spacing-4);
   padding-bottom: $spacing-16;
 }
 
-.pageHeader {
-  @include flex(row, space-between, flex-start);
-  flex-wrap: wrap;
-  gap: $spacing-4;
+// ── 헤더 ───────────────────────────────────────────────────────
+.pageHead {
+  @include flex(column, flex-start, stretch, $spacing-1);
 }
 
 .title {
   font-size: $font-size-2xl;
   font-weight: $font-weight-bold;
-}
-
-.titleSub {
-  font-size: $font-size-sm;
-  color: $color-text-secondary;
-  margin-top: $spacing-1;
-}
-
-.pageHeaderRight {
-  @include flex(row, flex-end, center, $spacing-4);
-  flex-shrink: 0;
-  flex-wrap: wrap;
-  margin-left: auto;
-}
-
-.changeDistrictBtn {
-  @include flex(row, flex-start, center, $spacing-1);
-  font-size: $font-size-sm;
-  font-weight: $font-weight-medium;
-  color: $color-text-secondary;
-  text-decoration: none;
-  padding: $spacing-1 $spacing-3;
-  border: 1px solid $color-border;
-  border-radius: $radius-full;
-  transition: color $transition-fast, border-color $transition-fast, background $transition-fast;
-  white-space: nowrap;
-
-  &:hover {
-    color: $color-primary-600;
-    border-color: $color-primary-300;
-    background: $color-primary-50;
-  }
-}
-
-.searchQuery {
-  font-size: $font-size-md;
-  color: $color-text-secondary;
-  margin-top: $spacing-1;
-}
-
-.resultCount {
-  font-size: $font-size-md;
-  color: $color-text-secondary;
-  white-space: nowrap;
-
-  strong {
-    color: $color-primary-600;
-    font-weight: $font-weight-bold;
-    font-size: $font-size-lg;
-  }
-}
-
-// Toolbar
-.toolbar {
-  @include flex(row, space-between, center);
-  flex-wrap: wrap;
-  gap: $spacing-3;
-}
-
-.sortGroup {
-  @include flex(row, flex-start, center, $spacing-1);
-  flex-wrap: wrap;
-
-  @media (max-width: #{$bp-sm}) {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-    padding-bottom: $spacing-1;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
-  }
-}
-
-.sortBtn {
-  @include button-reset;
-  padding: $spacing-1 $spacing-4;
-  font-size: $font-size-sm;
-  font-weight: $font-weight-medium;
-  color: $color-text-secondary;
-  border: 1px solid $color-border;
-  border-radius: $radius-full;
-  background: $color-bg-surface;
-  transition: all $transition-fast;
-  white-space: nowrap;
-
-  @media (max-width: #{$bp-sm}) {
-    padding: $spacing-1 $spacing-2;
-    font-size: $font-size-xs;
-  }
-
-  &:hover {
-    border-color: $color-primary-300;
-    color: $color-primary-700;
-    background: $color-primary-50;
-  }
-
-  &.active {
-    border-color: $color-primary-600;
-    color: $color-primary-700;
-    background: $color-primary-50;
-    font-weight: $font-weight-semibold;
-  }
-}
-
-.viewToggle {
-  @include flex(row, flex-start, center);
-  border: 1px solid $color-border;
-  border-radius: $radius-md;
-  overflow: hidden;
-
-  @media (max-width: #{$bp-md}) {
-    display: none;
-  }
-}
-
-.viewBtn {
-  @include button-reset;
-  @include flex-center;
-  width: 36px;
-  height: 36px;
-  color: $color-text-secondary;
-  background: $color-bg-surface;
-  border-right: 1px solid $color-border;
-  transition: background $transition-fast, color $transition-fast;
-
-  &:last-child {
-    border-right: none;
-  }
-
-  &:hover {
-    background: $color-gray-100;
-    color: $color-text-primary;
-  }
-
-  &.active {
-    background: $color-primary-600;
-    color: white;
-  }
-}
-
-// Card grid
-.cardGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: $spacing-5;
-
-  @media (max-width: #{$bp-xl}) {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  @media (max-width: #{$bp-md}) {
-    grid-template-columns: 1fr;
-  }
-}
-
-// 모바일에서는 카드 그리드 항상 표시 (테이블 대신)
-@media (max-width: #{$bp-md}) {
-  .txTable {
-    display: none !important;
-  }
-}
-
-// Table
-.tableWrapper {
-  @include card;
-  overflow: auto;
-  @include scrollbar-thin;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: $font-size-sm;
-
-  th {
-    padding: $spacing-3 $spacing-4;
-    text-align: left;
-    font-size: $font-size-sm;
-    font-weight: $font-weight-semibold;
-    color: $color-gray-800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    background: $color-gray-50;
-    border-bottom: 1px solid $color-border;
-    white-space: nowrap;
-  }
-
-  td {
-    padding: $spacing-3 $spacing-4;
-    border-bottom: 1px solid $color-gray-100;
-    color: $color-text-primary;
-    white-space: nowrap;
-  }
-
-  tr:last-child td {
-    border-bottom: none;
-  }
-
-  tr:hover td {
-    background: $color-gray-50;
-  }
-}
-
-.tableLink {
-  color: inherit;
-  text-decoration: none;
-}
-
-.complexCell {
-  @include flex(column, flex-start, stretch, $spacing-1);
-}
-
-.complexName {
-  font-weight: $font-weight-semibold;
-  color: $color-primary-700;
-}
-
-.addressText {
-  font-size: $font-size-xs;
-  color: $color-text-secondary;
-}
-
-.priceCell {
-  @include flex(column, flex-start, flex-start, $spacing-1);
-}
-
-.priceValue {
-  font-weight: $font-weight-bold;
-}
-
-.priceUp {
-  font-size: $font-size-xs;
-  color: $color-price-up;
-  font-weight: $font-weight-medium;
-}
-
-.priceDown {
-  font-size: $font-size-xs;
-  color: $color-price-down;
-  font-weight: $font-weight-medium;
-}
-
-.deviationLabel {
-  font-size: $font-size-xs;
-  color: $color-text-secondary;
-}
-
-// Infinite scroll loader
-.loader {
-  @include flex-center;
-  padding: $spacing-8;
-}
-
-.loaderText {
-  @include flex(row, flex-start, center, $spacing-2);
-  font-size: $font-size-md;
-  color: $color-text-secondary;
-
-  &::before {
-    content: '';
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    border: 2px solid $color-primary-300;
-    border-top-color: $color-primary-600;
-    border-radius: 50%;
-    animation: spin 0.7s linear infinite;
-  }
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.endMessage {
-  text-align: center;
-  font-size: $font-size-sm;
-  color: $color-text-secondary;
-  padding: $spacing-6;
-}
-
-// ── 한국부동산원 실거래 섹션 ──────────────────────────────────────
-.txSection {
-  margin-top: $spacing-8;
-  border-top: 2px solid $color-border;
-  padding-top: $spacing-6;
-  @include flex(column, flex-start, stretch, $spacing-4);
-}
-
-.txSectionHeader {
-  @include flex(row, space-between, center);
-}
-
-.txSectionTitle {
-  font-size: $font-size-xl;
-  font-weight: $font-weight-bold;
-  @include flex(row, flex-start, center, $spacing-2);
-}
-
-.txBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px $spacing-2;
-  background: $color-primary-50;
-  color: $color-primary-700;
-  border: 1px solid $color-primary-200;
-  border-radius: $radius-sm;
-  font-size: $font-size-xs;
-  font-weight: $font-weight-medium;
-}
-
-.txCount {
-  font-size: $font-size-sm;
-  color: $color-text-secondary;
-}
-
-.txLoading, .txEmpty {
-  padding: $spacing-6;
-  text-align: center;
-  color: $color-text-secondary;
-  font-size: $font-size-sm;
-}
-
-.txError {
-  padding: $spacing-4;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: $radius-md;
-  color: #dc2626;
-  font-size: $font-size-sm;
-}
-
-.txTable {
-  @include card;
-  overflow: hidden;
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-
-    th {
-      padding: $spacing-3 $spacing-4;
-      text-align: left;
-      font-size: $font-size-xs;
-      font-weight: $font-weight-semibold;
-      color: $color-gray-800;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      background: $color-gray-50;
-      border-bottom: 1px solid $color-border;
-    }
-
-    td {
-      padding: $spacing-3 $spacing-4;
-      font-size: $font-size-sm;
-      color: $color-text-primary;
-      border-bottom: 1px solid $color-gray-50;
-    }
-
-    tr:last-child td {
-      border-bottom: none;
-    }
-
-    tr:hover td {
-      background: $color-gray-50;
-    }
-  }
-}
-
-.txComplexName {
-  font-weight: $font-weight-medium;
-}
-
-.complexLink {
-  color: $color-primary-700;
-  font-weight: $font-weight-medium;
-  text-decoration: none;
-
-  &:hover {
-    text-decoration: underline;
-    color: $color-primary-800;
-  }
-}
-
-.txPrice {
-  font-weight: $font-weight-semibold;
-  color: $color-primary-700;
-}
-
-// ── 시/도 탭 ──────────────────────────────────────────────────────
-.sidoTabList {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: $spacing-2;
-  overflow-x: auto;
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-  padding-bottom: $spacing-1;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.sidoTab {
-  @include button-reset;
-  padding: $spacing-2 $spacing-4;
-  font-size: $font-size-sm;
-  font-weight: $font-weight-medium;
-  color: $color-text-secondary;
-  border: 1.5px solid $color-border;
-  border-radius: $radius-full;
-  background: $color-bg-surface;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all $transition-fast;
-
-  &:hover {
-    border-color: $color-primary-300;
-    color: $color-primary-700;
-    background: $color-primary-50;
-  }
-}
-
-.sidoTabActive {
-  border-color: $color-primary-600 !important;
-  background: $color-primary-600 !important;
-  color: white !important;
-  font-weight: $font-weight-semibold !important;
-}
-
-// District picker (no district selected)
-.districtPickerSection {
-  @include flex(column, flex-start, stretch, $spacing-5);
-  padding: $spacing-6;
-  background: $color-bg-surface;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
-  border-radius: $radius-lg;
-  border: 1px solid $color-border;
-}
-
-.districtPickerHeader {
-  @include flex(row, flex-start, flex-start, $spacing-2);
-  font-size: $font-size-md;
   color: $color-text-primary;
+}
 
-  svg { flex-shrink: 0; color: $color-primary-500; margin-top: 3px; }
+.metaLine {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
 
   strong {
-    color: $color-primary-700;
+    color: $color-text-primary;
     font-weight: $font-weight-semibold;
   }
 }
 
-.districtGroupList {
-  @include flex(column, flex-start, stretch, $spacing-4);
+.updating {
+  margin-left: $spacing-2;
+  color: $color-text-tertiary;
 }
 
-.districtGroup {
+// ── 검색 / 필터 ────────────────────────────────────────────────
+.filterPanel {
   @include flex(column, flex-start, stretch, $spacing-3);
-}
 
-.districtGroupLabel {
-  font-size: $font-size-sm;
-  font-weight: $font-weight-medium;
-  color: $color-text-primary;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding-bottom: $spacing-2;
-  border-bottom: 1px solid $color-gray-200;
-}
-
-.districtGrid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-2;
-}
-
-.districtBtn {
-  padding: $spacing-2 $spacing-4;
-  background: $color-bg-surface;
-  border: 1px solid $color-border;
-  border-radius: $radius-full;
-  font-size: $font-size-sm;
-  font-weight: $font-weight-medium;
-  color: $color-text-primary;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background $transition-fast, border-color $transition-fast, color $transition-fast, box-shadow $transition-fast;
-
-  &:hover {
-    background: $color-primary-50;
-    border-color: $color-primary-400;
-    color: $color-primary-700;
-    box-shadow: 0 1px 4px rgba(37, 99, 235, 0.12);
+  // ListingFilter 자체 카드의 아래 여백을 없애고 이 패널 안에서 간격을 관리한다
+  > :last-child {
+    margin-bottom: 0;
   }
 }
 
-// Search bar
 .searchBar {
-  display: flex;
-  align-items: center;
-  gap: $spacing-2;
-  background: $color-bg-surface;
-  border: 1px solid $color-border;
-  border-radius: $radius-lg;
-  padding: $spacing-4;
-  transition: border-color $transition-fast;
-
-  &:focus-within {
-    border-color: $color-border-focus;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-  }
+  position: relative;
 }
 
 .searchIcon {
+  position: absolute;
+  left: $spacing-4;
+  top: 50%;
+  transform: translateY(-50%);
   color: $color-text-secondary;
-  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .searchInput {
-  flex: 1;
-  border: none;
-  outline: none;
+  width: 100%;
+  height: 44px;
+  padding: 0 $spacing-4 0 $spacing-10;
+  background: $color-bg-surface;
+  border: 1px solid $color-border;
+  border-radius: $radius-sm;
   font-size: $font-size-md;
   color: $color-text-primary;
-  background: transparent;
 
   &::placeholder {
     color: $color-text-tertiary;
   }
 
-  &:focus, &:focus-visible {
+  &:focus {
     outline: none;
+    border-color: $color-primary-600;
+    box-shadow: 0 0 0 3px rgba(37, 88, 236, 0.14);
   }
 }
 
-.searchClear {
-  @include button-reset;
-  color: $color-text-secondary;
-  font-size: $font-size-sm;
-  border-radius: $radius-sm;
-  line-height: 1;
+.districtRow {
+  @include card;
+  @include flex(row, flex-start, flex-start, $spacing-4);
+  padding: $spacing-3 $spacing-4;
 
-  &:hover {
-    background: $color-gray-100;
-    color: $color-text-primary;
+  @media (max-width: #{$bp-sm}) {
+    flex-direction: column;
+    gap: $spacing-2;
   }
 }
 
-// Toolbar left group
-.toolbarLeft {
-  @include flex(row, flex-start, center, $spacing-3);
-  flex-wrap: wrap;
-}
-
-.filterBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px $spacing-3;
-  background: $color-warning-50;
-  color: $color-warning-600;
-  border: 1px solid $color-warning-100;
-  border-radius: $radius-full;
+.rowLabel {
+  flex: 0 0 auto;
+  padding-top: 6px;
   font-size: $font-size-xs;
-  font-weight: $font-weight-medium;
-}
-
-// Pagination
-.paginationRow {
-  @include flex(row, center, center, $spacing-4);
-  flex-wrap: wrap;
-  padding: $spacing-4 0;
-}
-
-.pageInfo {
-  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
   color: $color-text-secondary;
-  white-space: nowrap;
 }
 
-.pagination {
-  @include flex(row, center, center, $spacing-1);
+.chips {
+  @include flex(row, flex-start, center, $spacing-2);
   flex-wrap: wrap;
 }
 
-.pageBtn {
+.chip {
   @include button-reset;
-  min-width: 36px;
-  height: 36px;
-  padding: 0 $spacing-2;
-  border: 1px solid $color-border;
-  border-radius: $radius-md;
+  padding: $spacing-1 $spacing-3;
   font-size: $font-size-sm;
   font-weight: $font-weight-medium;
   color: $color-text-secondary;
   background: $color-bg-surface;
-  transition: all $transition-fast;
+  border: 1px solid $color-border;
+  border-radius: $radius-full;
+  transition: border-color $transition-fast, color $transition-fast, background $transition-fast;
+
+  &:hover {
+    border-color: $color-gray-400;
+    color: $color-text-primary;
+  }
+}
+
+.chipActive {
+  color: $color-primary-700;
+  background: $color-primary-50;
+  border-color: $color-primary-600;
+  font-weight: $font-weight-semibold;
+}
+
+// ── 표/카드 전환 ───────────────────────────────────────────────
+.viewToggleRow {
+  @include flex(row, flex-end, center);
+
+  @media (min-width: #{$bp-md}) {
+    margin-bottom: -#{$spacing-2};
+  }
+}
+
+.viewToggle {
+  display: inline-flex;
+  padding: 2px;
+  background: $color-gray-200;
+  border-radius: $radius-sm;
+}
+
+.viewBtn {
+  @include button-reset;
+  padding: $spacing-1 $spacing-3;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-medium;
+  color: $color-text-secondary;
+  border-radius: $radius-sm;
+
+  &:hover {
+    color: $color-text-primary;
+  }
+}
+
+.viewActive {
+  background: $color-bg-surface;
+  color: $color-text-primary;
+  font-weight: $font-weight-semibold;
+  box-shadow: $shadow-xs;
+}
+
+// ── 표 ─────────────────────────────────────────────────────────
+.panel {
+  @include card;
+  min-width: 0;
+}
+
+.skelRow {
+  padding: $spacing-3 $spacing-5;
+  border-top: 1px solid $color-border;
+
+  &:first-child {
+    border-top: none;
+  }
+}
+
+.tableScroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: $spacing-3 $spacing-4;
+    font-size: $font-size-sm;
+    white-space: nowrap;
+    border-top: 1px solid $color-border;
+  }
+
+  thead th {
+    border-top: none;
+    font-size: $font-size-xs;
+    font-weight: $font-weight-semibold;
+    color: $color-text-secondary;
+    background: $color-gray-50;
+  }
+
+  td {
+    color: $color-text-primary;
+  }
+
+  tbody tr:hover td {
+    background: $color-gray-50;
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: $spacing-5;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: $spacing-5;
+  }
+}
+
+// 숫자 열은 오른쪽 정렬, 텍스트 열은 왼쪽 정렬
+.num { text-align: right; }
+.left { text-align: left; }
+
+.sub {
+  display: block;
+  margin-top: 2px;
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.complexLink {
+  color: $color-text-primary;
+  font-weight: $font-weight-semibold;
+
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.strong { color: $color-text-primary; font-weight: $font-weight-semibold; }
+.muted { color: $color-text-secondary; }
+.up { @include price-up; font-weight: $font-weight-semibold; }
+.down { @include price-down; font-weight: $font-weight-semibold; }
+
+.sortBtn {
+  @include button-reset;
+  position: relative;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+
+  &:hover {
+    color: $color-text-primary;
+  }
+}
+
+.sortMark {
+  // 화살표가 열 폭을 차지하면 헤더가 숫자보다 왼쪽으로 밀리므로 바깥에 띄운다
+  position: absolute;
+  left: 100%;
+  margin-left: 2px;
+}
+
+// ── 카드 (모바일) ──────────────────────────────────────────────
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: $spacing-4;
+}
+
+// ── 페이지네이션 ───────────────────────────────────────────────
+.paginationRow {
+  @include flex(row, space-between, center, $spacing-3);
+  flex-wrap: wrap;
+  padding-top: $spacing-2;
+
+  @media (max-width: #{$bp-sm}) {
+    justify-content: center;
+  }
+}
+
+.pageInfo {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+
+  @media (max-width: #{$bp-sm}) {
+    display: none;
+  }
+}
+
+.pagination {
+  @include flex(row, center, center, $spacing-1);
+}
+
+.pageBtn {
+  @include button-reset;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 $spacing-2;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  color: $color-text-secondary;
+  background: $color-bg-surface;
+  border: 1px solid $color-border;
+  border-radius: $radius-sm;
+  font-variant-numeric: tabular-nums;
 
   &:hover:not(:disabled) {
-    border-color: $color-primary-300;
-    color: $color-primary-700;
-    background: $color-primary-50;
+    border-color: $color-gray-400;
+    color: $color-text-primary;
   }
 
   &:disabled {
@@ -630,18 +324,19 @@
 }
 
 .pageBtnActive {
-  border-color: $color-primary-600 !important;
-  background: $color-primary-600 !important;
-  color: white !important;
-  font-weight: $font-weight-semibold !important;
+  color: $color-text-inverse;
+  background: $color-primary-600;
+  border-color: $color-primary-600;
+  font-weight: $font-weight-semibold;
+
+  &:hover:not(:disabled) {
+    color: $color-text-inverse;
+    border-color: $color-primary-700;
+    background: $color-primary-700;
+  }
 }
 
 .pageEllipsis {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 36px;
-  height: 36px;
-  color: $color-text-secondary;
-  font-size: $font-size-sm;
+  padding: 0 $spacing-1;
+  color: $color-text-tertiary;
 }

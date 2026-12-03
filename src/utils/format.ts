@@ -87,7 +87,7 @@ export function getDeviationClass(deviation: number): string {
 }
 
 export function getDeviationColor(deviation: number): string {
-  if (deviation <= -3) return '#2563eb';
+  if (deviation <= -3) return '#2558ec';
   if (deviation <= 0) return '#16a34a';
   if (deviation <= 3) return '#6b7280';
   if (deviation <= 6) return '#d97706';

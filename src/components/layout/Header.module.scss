@@ -76,7 +76,7 @@
   padding: 0 $spacing-4 0 $spacing-8;
   background: $color-gray-50;
   border: 1px solid $color-border;
-  border-radius: $radius-full;
+  border-radius: $radius-sm;
   font-size: $font-size-md;
   color: $color-text-primary;
   transition: border-color $transition-base, box-shadow $transition-base;
@@ -96,6 +96,12 @@
 .nav {
   @include flex(row, flex-start, center, $spacing-2);
   flex-shrink: 0;
+  margin-left: auto;
+}
+
+// 홈 화면에는 본문에 더 큰 검색창이 있어서 헤더 검색은 숨긴다 (자리는 비워 두지 않는다)
+.searchHidden {
+  display: none;
 }
 
 .navLink {
@@ -111,8 +117,12 @@
     background: $color-gray-100;
   }
 
-  @media (max-width: #{$bp-md}) {
-    display: none;
+  // 사이드바가 보이는 넓은 화면에서는 메뉴가 중복되므로 숨긴다.
+  // 사이드바도 햄버거도 없는 중간 폭(태블릿)에서만 헤더에 메뉴를 둔다.
+  display: none;
+
+  @media (min-width: #{$bp-md + 1}) and (max-width: #{$bp-lg}) {
+    display: block;
   }
 }
 
@@ -261,7 +271,7 @@
     @include flex(row, flex-start, center);
     background: $color-gray-50;
     border: 1px solid $color-border;
-    border-radius: $radius-full;
+    border-radius: $radius-sm;
     padding: $spacing-1 $spacing-1 $spacing-1 $spacing-3;
     gap: $spacing-2;
 
@@ -289,7 +299,7 @@
       padding: $spacing-2 $spacing-4;
       background: $color-primary-600;
       color: white;
-      border-radius: $radius-full;
+      border-radius: $radius-sm;
       font-size: $font-size-sm;
       font-weight: $font-weight-semibold;
       transition: background $transition-fast;

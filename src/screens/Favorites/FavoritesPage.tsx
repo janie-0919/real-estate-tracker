@@ -145,7 +145,7 @@ export default function FavoritesPage() {
           description="단지 상세 페이지에서 ♥ 버튼을 눌러 관심 단지를 추가하세요."
           action={
             <Link to="/listings">
-              <Button variant="primary">매물 목록 보기</Button>
+              <Button variant="primary">실거래 목록 보기</Button>
             </Link>
           }
         />

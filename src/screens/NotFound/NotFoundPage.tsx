@@ -23,7 +23,7 @@ export default function NotFoundPage() {
             <Button variant="primary" size="lg">홈으로 가기</Button>
           </Link>
           <Link to="/listings">
-            <Button variant="secondary" size="lg">매물 목록 보기</Button>
+            <Button variant="secondary" size="lg">실거래 목록 보기</Button>
           </Link>
         </div>
       </div>

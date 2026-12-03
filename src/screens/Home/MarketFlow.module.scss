@@ -1,0 +1,67 @@
+@use 'styles/tokens' as *;
+@use 'styles/mixins' as *;
+
+// 대시보드에서 이 영역 하나만 브랜드 블루(진한 남색) 배경으로 두어 시선이 먼저 가게 한다.
+.panel {
+  background: $color-primary-900;
+  color: $color-text-inverse;
+  border-radius: $radius-sm;
+  padding: $spacing-5;
+}
+
+.head {
+  @include flex(row, space-between, flex-start, $spacing-4);
+  flex-wrap: wrap;
+}
+
+.title {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
+}
+
+.sub {
+  margin-top: 2px;
+  font-size: $font-size-xs;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.summary {
+  @include flex(column, flex-start, flex-end, 2px);
+  text-align: right;
+}
+
+.summaryLabel {
+  font-size: $font-size-xs;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.summaryValue {
+  font-size: $font-size-2xl;
+  font-weight: $font-weight-bold;
+  font-variant-numeric: tabular-nums;
+
+  span {
+    font-size: $font-size-sm;
+    font-weight: $font-weight-semibold;
+  }
+}
+
+// 어두운 배경에서 읽히도록 밝은 톤의 상승/하락 색
+.up { color: #fca5a5; }
+.down { color: #c6d9f7; }
+
+.chart {
+  height: 260px;
+  margin-top: $spacing-4;
+
+  @media (max-width: #{$bp-sm}) {
+    height: 220px;
+  }
+}
+
+.note {
+  margin-top: $spacing-3;
+  font-size: $font-size-xs;
+  color: rgba(255, 255, 255, 0.7);
+  line-height: $line-height-relaxed;
+}

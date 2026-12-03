@@ -1,116 +1,158 @@
 @use 'styles/tokens' as *;
 @use 'styles/mixins' as *;
 
+// 대시보드. 색은 상승(빨강)/하락(파랑)에만 쓰고, 가격과 제목은 진한 회색으로 둔다.
+
 .page {
-  @include flex(column, flex-start, stretch, $spacing-8);
+  @include flex(column, flex-start, stretch, $spacing-6);
   padding-bottom: $spacing-16;
 }
 
-// Hero
-.hero {
-  background: linear-gradient(135deg, $color-primary-700 0%, $color-primary-900 100%);
-  border-radius: $radius-xl;
-  padding: $spacing-12 $spacing-8;
-  color: white;
+// ── 상단 소개: 문구 + 검색 + 일러스트 ───────────────────────────────
+.intro {
   position: relative;
+  @include flex(column, flex-start, stretch, $spacing-4);
+  padding: $spacing-6 $spacing-8 $spacing-6;
+  background: linear-gradient(135deg, $color-primary-50 0%, $color-primary-100 100%);
+  border: 1px solid $color-border;
+  border-radius: $radius-xl;
   overflow: hidden;
 
-  @media (max-width: #{$bp-md}) {
-    padding: $spacing-6;
+  // 일러스트 위로 글자와 입력창이 올라오게 한다
+  > :not(.introArt) {
+    position: relative;
+    z-index: 1;
   }
 
-  &::before {
-    content: '';
-    position: absolute;
-    top: -50%;
-    right: -10%;
-    width: 400px;
-    height: 400px;
-    background: rgba(255, 255, 255, 0.05);
-    border-radius: 50%;
+  @media (max-width: #{$bp-sm}) {
+    padding: $spacing-5 $spacing-4;
+    border-radius: $radius-lg;
   }
 }
 
-.heroContent {
-  position: relative;
-  z-index: 1;
-  max-width: 720px;
+.introTop {
+  @include flex(row, space-between, center, $spacing-3);
+  flex-wrap: wrap;
+
+  // 좁은 화면에서는 뱃지와 업데이트 시각을 위아래로 쌓아 글자가 줄바꿈되지 않게 한다
+  @media (max-width: #{$bp-sm}) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $spacing-2;
+  }
 }
 
-.heroTitle {
-  font-size: $font-size-3xl;
+.introBadge {
+  padding: $spacing-1 $spacing-4;
+  white-space: nowrap;
+  background: $color-bg-surface;
+  border-radius: $radius-full;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  color: $color-primary-600;
+}
+
+.introUpdated {
+  font-size: $font-size-xs;
+  white-space: nowrap;
+  color: $color-text-secondary;
+}
+
+.introLink {
+  color: $color-text-secondary;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:hover {
+    color: $color-text-primary;
+  }
+}
+
+.headline {
+  @include flex(column, flex-start, flex-start, 0);
+  margin-top: $spacing-2;
+  font-size: 2.5rem;
   font-weight: $font-weight-bold;
-  line-height: $line-height-snug;
-  margin-bottom: $spacing-4;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: #1a1c20;
+  word-break: keep-all;
 
-  @media (max-width: #{$bp-md}) {
+  @media (max-width: #{$bp-sm}) {
     font-size: $font-size-2xl;
   }
 }
 
-.highlight {
-  color: $color-primary-300;
+.headlineAccent {
+  color: $color-primary-600;
 }
 
-.heroSub {
-  font-size: $font-size-base;
-  opacity: 0.85;
-  margin-bottom: $spacing-6;
-  line-height: $line-height-relaxed;
+.introSub {
+  font-size: $font-size-md;
+  color: #1a1c20;
 }
 
-.heroSearch {
-  margin-bottom: $spacing-4;
-}
+// 오른쪽 위 일러스트
+.introArt {
+  position: absolute;
+  top: 56px;
+  right: 56px;
+  width: 300px;
+  height: auto;
+  pointer-events: none;
 
-.searchBox {
-  @include flex(row, flex-start, center);
-  background: white;
-  border-radius: $radius-full;
-  padding: $spacing-1 $spacing-1 $spacing-1 $spacing-4;
-  gap: $spacing-3;
-
-  @media (max-width: #{$bp-sm}) {
-    gap: $spacing-1;
-
-    svg {
-      display: none;
-    }
+  @media (max-width: #{$bp-lg}) {
+    width: 220px;
+    right: $spacing-6;
   }
 
-  svg {
-    color: $color-gray-400;
-    flex-shrink: 0;
+  @media (max-width: #{$bp-md}) {
+    display: none;
   }
+}
+
+.introSearch {
+  position: relative;
+  @include flex(row, flex-start, stretch, $spacing-2);
+  margin-top: $spacing-2;
+  padding: $spacing-1;
+  background: $color-bg-surface;
+  border-radius: $radius-lg;
+  box-shadow: 0 4px 16px rgba(37, 88, 236, 0.1);
 
   input {
     flex: 1;
     min-width: 0;
-    border: none;
-    outline: none;
-    font-size: $font-size-base;
-    color: $color-text-primary;
+    height: 54px;
+    padding: 0 $spacing-5 0 $spacing-12;
     background: transparent;
+    border: none;
+    font-size: $font-size-md;
+    color: $color-text-primary;
 
     &::placeholder {
-      color: $color-text-secondary;
-      font-size: $font-size-md;
-
-      @media (max-width: #{$bp-sm}) {
-        font-size: $font-size-sm;
-      }
+      color: $color-text-tertiary;
     }
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  // 입력창 포커스를 검색바 전체 테두리로 보여준다
+  &:focus-within {
+    box-shadow: 0 0 0 2px $color-primary-600, 0 4px 16px rgba(37, 88, 236, 0.1);
   }
 
   button {
     @include button-reset;
     flex-shrink: 0;
-    padding: $spacing-2 $spacing-6;
+    padding: 0 $spacing-10;
     background: $color-primary-600;
-    color: white;
-    border-radius: $radius-full;
+    color: $color-text-inverse;
+    border-radius: $radius-md;
     font-size: $font-size-md;
-    font-weight: $font-weight-semibold;
+    font-weight: $font-weight-medium;
     transition: background $transition-fast;
 
     &:hover {
@@ -118,376 +160,544 @@
     }
 
     @media (max-width: #{$bp-sm}) {
-      padding: $spacing-2 $spacing-3;
+      padding: 0 $spacing-5;
     }
   }
 }
 
-.quickLinks {
+.introSearchIcon {
+  position: absolute;
+  left: $spacing-5;
+  top: 50%;
+  transform: translateY(-50%);
+  color: $color-text-primary;
+  pointer-events: none;
+
+}
+
+.introChips {
   @include flex(row, flex-start, center, $spacing-2);
   flex-wrap: wrap;
-  font-size: $font-size-sm;
-  opacity: 0.8;
 }
 
-.quickLink {
+.introChipsLabel {
+  margin-right: $spacing-1;
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.introChip {
   padding: $spacing-1 $spacing-3;
-  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: $color-bg-surface;
   border-radius: $radius-full;
   font-size: $font-size-xs;
-  color: white;
-  transition: background $transition-fast;
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.15);
-  }
-}
-
-// Section
-.section {
-  @include flex(column, flex-start, stretch, $spacing-4);
-}
-
-.sectionHeader {
-  @include flex(row, space-between, center);
-}
-
-.sectionTitle {
-  font-size: $font-size-xl;
-  font-weight: $font-weight-bold;
-  @include flex(row, flex-start, center, $spacing-2);
-}
-
-.seeAll {
-  font-size: $font-size-sm;
-  color: $color-primary-600;
   font-weight: $font-weight-medium;
+  color: #1a1c20;
+  transition: color $transition-fast, box-shadow $transition-fast;
 
   &:hover {
-    color: $color-primary-700;
-    text-decoration: underline;
+    color: $color-primary-600;
+    box-shadow: 0 0 0 1px $color-primary-600;
   }
 }
 
-.upIcon { color: $color-price-up; }
-.downIcon { color: $color-price-down; }
-.flashIcon { font-size: $font-size-lg; }
-.newIcon { font-size: $font-size-base; }
+// ── 변화 표시 ──────────────────────────────────────────────────
+.up { @include price-up; font-weight: $font-weight-semibold; }
+.down { @include price-down; font-weight: $font-weight-semibold; }
+.changeNone { color: $color-text-secondary; }
+.changeSuffix { color: $color-text-secondary; font-weight: $font-weight-regular; }
+.muted { color: $color-text-secondary; }
+.strong { color: $color-text-primary; font-weight: $font-weight-semibold; }
 
-// Stat grid (8카드: 4열 × 2행)
-.statGrid {
+// ── KPI ────────────────────────────────────────────────────────
+.kpiGrid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: $spacing-4;
-
-  @media (max-width: #{$bp-xl}) {
-    grid-template-columns: repeat(4, 1fr);
-  }
 
   @media (max-width: #{$bp-lg}) {
     grid-template-columns: repeat(2, 1fr);
   }
 
   @media (max-width: #{$bp-sm}) {
-    grid-template-columns: 1fr 1fr;
     gap: $spacing-3;
   }
 }
 
-.statCard {
+.kpiCard {
   @include card;
+  @include flex(column, flex-start, stretch, $spacing-2);
   padding: $spacing-4 $spacing-5;
-  transition: border-color $transition-fast;
-
-  &:hover {
-    border-color: $color-primary-400;
-  }
+  min-width: 0;
 }
 
-.statCategory {
-  display: inline-block;
-  padding: 2px $spacing-2;
-  font-size: $font-size-xs;
-  font-weight: $font-weight-semibold;
-  letter-spacing: 0.04em;
-  border-radius: $radius-sm;
-  background: $color-primary-50;
-  color: $color-primary-700;
-  margin-bottom: $spacing-2;
-}
-
-.statCategoryNational {
-  background: $color-success-50;
-  color: $color-success-700;
-}
-
-.statLabel {
-  font-size: $font-size-sm;
-  font-weight: $font-weight-bold;
-  color: $color-gray-900;
-  margin-bottom: $spacing-2;
-
-  @media (max-width: #{$bp-sm}) {
-    font-size: $font-size-sm;
-  }
-}
-
-.statValue {
-  font-size: $font-size-xl;
-  font-weight: $font-weight-bold;
-  color: $color-primary-800;
-  margin-bottom: $spacing-1;
-
-  @media (max-width: #{$bp-sm}) {
-    font-size: $font-size-lg;
-  }
-}
-
-.statChange {
+.kpiLabel {
   font-size: $font-size-xs;
   color: $color-text-secondary;
-
-  &.positive { color: $color-price-up; }
-  &.negative { color: $color-price-down; }
 }
 
-// Region table
-.regionTable {
+.kpiValue {
+  font-size: $font-size-3xl;
+  font-weight: $font-weight-bold;
+  color: $color-text-primary;
+  line-height: $line-height-snug;
+  font-variant-numeric: tabular-nums;
+
+  small {
+    margin-left: 2px;
+    font-size: $font-size-md;
+    font-weight: $font-weight-medium;
+    color: $color-text-secondary;
+  }
+
+  @media (max-width: #{$bp-sm}) {
+    font-size: $font-size-2xl;
+  }
+}
+
+.kpiBasis {
+  font-size: 0.75rem;
+  color: $color-text-tertiary;
+  line-height: $line-height-snug;
+}
+
+.kpiSub {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+  @include truncate(1);
+}
+
+// ── 패널 공통 ──────────────────────────────────────────────────
+.panel {
   @include card;
-  overflow: hidden;
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-
-    @media (max-width: #{$bp-md}) {
-      display: none;
-    }
-
-    th {
-      padding: $spacing-3 $spacing-4;
-      text-align: left;
-      font-size: $font-size-sm;
-      font-weight: $font-weight-semibold;
-      color: $color-gray-800;
-      background: $color-gray-50;
-      border-bottom: 1px solid $color-border;
-    }
-
-    td {
-      padding: $spacing-3 $spacing-4;
-      font-size: $font-size-sm;
-      color: $color-text-primary;
-      border-bottom: 1px solid $color-gray-50;
-
-      &:last-child {
-        border-bottom: none;
-      }
-    }
-
-    tr:last-child td {
-      border-bottom: none;
-    }
-
-    tr:hover td {
-      background: $color-gray-50;
-    }
-  }
+  min-width: 0;
 }
 
-// 모바일 카드 리스트
-.regionCardList {
-  display: none;
-
-  @media (max-width: #{$bp-md}) {
-    display: flex;
-    flex-direction: column;
-  }
+.panelHead {
+  @include flex(row, space-between, center, $spacing-3);
+  flex-wrap: wrap;
+  padding: $spacing-4 $spacing-5 $spacing-3;
 }
 
-.regionCard {
-  padding: $spacing-3 $spacing-4;
-  border-bottom: 1px solid $color-gray-50;
-
-  &:last-child {
-    border-bottom: none;
-  }
-}
-
-.regionCardName {
-  font-size: $font-size-md;
-  font-weight: $font-weight-semibold;
-  color: $color-primary-600;
-  margin-bottom: $spacing-2;
-}
-
-.regionCardStats {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: $spacing-1 $spacing-4;
-}
-
-.regionCardStat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.regionCardStatLabel {
-  font-size: $font-size-xs;
-  color: $color-text-secondary;
-}
-
-.regionCardStatValue {
-  font-size: $font-size-sm;
-  font-weight: $font-weight-medium;
+.panelTitle {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
   color: $color-text-primary;
 }
 
-.showMoreBtn {
-  display: block;
-  width: 100%;
-  padding: $spacing-3 $spacing-4;
-  background: $color-gray-50;
-  border: none;
+.panelSub {
+  margin-top: 2px;
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.panelFoot {
+  padding: $spacing-3 $spacing-5;
+  text-align: center;
   border-top: 1px solid $color-border;
+}
+
+.seeAll,
+.linkBtn {
+  @include button-reset;
   font-size: $font-size-sm;
   font-weight: $font-weight-medium;
-  color: $color-text-secondary;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  color: $color-text-primary;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: $color-gray-300;
 
   &:hover {
-    background: $color-gray-100;
-    color: $color-primary-600;
+    text-decoration-color: $color-text-primary;
   }
 }
 
-.districtLink {
-  color: $color-primary-600;
-  font-weight: $font-weight-medium;
+.hint {
+  grid-column: 1 / -1;
+  padding: 0 $spacing-5 $spacing-5;
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+// 관심 지역과 주목할 거래는 각각 전체 폭을 쓴다 (옆으로 나란히 두면 높이가 달라 빈 칸이 생겼다)
+.topGrid {
+  @include flex(column, flex-start, stretch, $spacing-4);
+}
+
+// ── 관심 지역 ──────────────────────────────────────────────────
+.favList {
+  list-style: none;
+  margin: 0;
+  padding: 0 $spacing-5 $spacing-2;
+}
+
+.favRow {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 1fr) auto auto 4.5rem;
+  align-items: center;
+  gap: $spacing-3;
+  padding: $spacing-3 0;
+  border-top: 1px solid $color-border;
+  font-size: $font-size-sm;
+  font-variant-numeric: tabular-nums;
+
+  &:hover .favName {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.favName {
+  @include flex(column, flex-start, flex-start, 2px);
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.favSpark {
+  color: $color-gray-600;
+  line-height: 0;
+
+  @media (max-width: #{$bp-sm}) {
+    display: none;
+  }
+}
+
+.favMeta {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.favValue {
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  text-align: right;
+
+  small {
+    margin-left: 2px;
+    font-size: 0.6875rem;
+    font-weight: $font-weight-regular;
+    color: $color-text-secondary;
+  }
+}
+
+.favChange {
+  font-size: $font-size-xs;
+  text-align: right;
+}
+
+// ── 표 ─────────────────────────────────────────────────────────
+.tableScroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: $spacing-3 $spacing-4;
+    font-size: $font-size-sm;
+    white-space: nowrap;
+    border-top: 1px solid $color-border;
+  }
+
+  th {
+    font-size: $font-size-xs;
+    font-weight: $font-weight-semibold;
+    color: $color-text-secondary;
+    background: $color-gray-50;
+  }
+
+  td {
+    color: $color-text-primary;
+  }
+
+  tbody tr:hover td {
+    background: $color-gray-50;
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: $spacing-5;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: $spacing-5;
+  }
+}
+
+// 숫자 열은 오른쪽 정렬, 텍스트 열은 왼쪽 정렬
+.num { text-align: right; }
+.left { text-align: left; }
+
+.sub {
+  display: block;
+  margin-top: 2px;
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.complexLink {
+  color: $color-text-primary;
+  font-weight: $font-weight-semibold;
 
   &:hover {
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
 }
 
-.up { color: $color-price-up; font-weight: $font-weight-semibold; }
-.down { color: $color-price-down; font-weight: $font-weight-semibold; }
-
-// ── Skeleton 로딩 UI ─────────────────────────────────────────────
-@keyframes shimmer {
-  0%   { background-position: -400px 0; }
-  100% { background-position: 400px 0; }
+.empty {
+  padding: $spacing-8 $spacing-4;
+  text-align: center;
+  color: $color-text-secondary;
 }
 
-%skeleton-base {
-  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
-  background-size: 800px 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
-  border-radius: $radius-md;
+.sortBtn {
+  @include button-reset;
+  position: relative;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+
+  &:hover {
+    color: $color-text-primary;
+  }
 }
 
-.skeletonCard {
-  @extend %skeleton-base;
-  height: 130px;
-  border-radius: $radius-lg;
+.sortMark {
+  // 화살표가 열 폭을 차지하면 헤더가 숫자보다 왼쪽으로 밀리므로 바깥에 띄운다
+  position: absolute;
+  left: 100%;
+  margin-left: 2px;
 }
 
-.skeletonRow {
-  td { padding: 0; border: none !important; }
+.avgCell {
+  @include flex(row, flex-start, center, $spacing-3);
+  min-width: 320px;
+
+  > .strong {
+    flex: 0 0 7.5rem;
+  }
 }
 
-.skeletonLine {
-  @extend %skeleton-base;
-  height: 20px;
-  margin: $spacing-3 $spacing-4;
+// 평균가 막대: 파랑 막대 + 연한 회색 트랙. 길이는 최고 평균가 대비 비율.
+.bar {
+  position: relative;
+  flex: 1;
+  min-width: 120px;
+  height: 10px;
+  background: $color-gray-100;
+  border-radius: $radius-full;
+  overflow: hidden;
+
+  @media (max-width: #{$bp-md}) {
+    min-width: 80px;
+  }
+}
+
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: $color-primary-600;
+  border-radius: $radius-full;
+}
+
+// ── 최근 실거래: 탭 ────────────────────────────────────────────
+.segment {
+  display: inline-flex;
+  padding: 2px;
+  background: $color-gray-100;
   border-radius: $radius-sm;
 }
 
-// Listing grid
-.listingGrid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: $spacing-4;
+.segmentBtn {
+  @include button-reset;
+  padding: $spacing-1 $spacing-3;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-medium;
+  color: $color-text-secondary;
+  border-radius: $radius-sm;
 
-  @media (max-width: #{$bp-xl}) {
-    grid-template-columns: repeat(3, 1fr);
+  &:hover {
+    color: $color-text-primary;
   }
+}
+
+.segmentActive {
+  background: $color-bg-surface;
+  color: $color-text-primary;
+  font-weight: $font-weight-semibold;
+  box-shadow: $shadow-xs;
+}
+
+.tabs {
+  @include flex(row, flex-start, flex-end, $spacing-1);
+  padding: 0 $spacing-5;
+  border-bottom: 1px solid $color-border;
+  overflow-x: auto;
+  // Windows에서 가로 스크롤 화살표가 탭 줄 끝에 보이는 것을 숨긴다 (스크롤은 그대로 동작)
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.tab {
+  @include button-reset;
+  padding: $spacing-2 $spacing-3;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  color: $color-text-secondary;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+
+  &:hover {
+    color: $color-text-primary;
+  }
+}
+
+.tabActive {
+  color: $color-primary-700;
+  font-weight: $font-weight-semibold;
+  border-bottom-color: $color-primary-600;
+}
+
+// ── 안내 / FAQ ─────────────────────────────────────────────────
+.infoGrid {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: $spacing-4;
+  align-items: start;
 
   @media (max-width: #{$bp-lg}) {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  @media (max-width: #{$bp-sm}) {
     grid-template-columns: 1fr;
   }
 }
 
-// ── 거래유형 탭 ───────────────────────────────────────────────────
-.dealTabs {
-  @include flex(row, flex-start, center, $spacing-2);
-  margin-bottom: $spacing-2;
-}
+.infoList {
+  padding: 0 $spacing-5 $spacing-4;
 
-.dealTab {
-  @include button-reset;
-  padding: $spacing-1 $spacing-4;
-  border: 1px solid $color-border;
-  border-radius: $radius-full;
-  font-size: $font-size-sm;
-  font-weight: $font-weight-medium;
-  color: $color-text-secondary;
-  cursor: pointer;
-  transition: all $transition-fast;
-
-  &:hover {
-    border-color: $color-primary-300;
-    color: $color-primary-600;
-    background: $color-primary-50;
+  > div {
+    @include flex(row, flex-start, baseline, $spacing-4);
+    padding: $spacing-3 0;
+    border-top: 1px solid $color-border;
+    font-size: $font-size-sm;
   }
 
-  &.dealTabActive {
-    background: $color-primary-600;
-    border-color: $color-primary-600;
-    color: white;
-  }
-}
-
-// ── 데이터 안내 ───────────────────────────────────────────────────
-.infoText {
-  font-size: $font-size-sm;
-  color: $color-text-secondary;
-  line-height: $line-height-relaxed;
-
-  strong {
-    color: $color-text-primary;
+  dt {
+    flex: 0 0 72px;
+    font-size: $font-size-xs;
     font-weight: $font-weight-semibold;
+    color: $color-text-secondary;
+  }
+
+  dd {
+    color: $color-text-primary;
   }
 }
 
-// ── FAQ ──────────────────────────────────────────────────────────
-.faqList {
-  @include flex(column, flex-start, stretch, $spacing-4);
-  margin: 0;
+.faq {
+  padding: 0 $spacing-5 $spacing-2;
 }
 
 .faqItem {
-  padding: $spacing-4;
-  background: $color-bg-base;
-  border-radius: $radius-lg;
+  border-top: 1px solid $color-border;
+
+  summary {
+    padding: $spacing-3 0;
+    font-size: $font-size-sm;
+    font-weight: $font-weight-semibold;
+    color: $color-text-primary;
+    cursor: pointer;
+  }
+
+  p {
+    padding: 0 0 $spacing-3;
+    font-size: $font-size-sm;
+    line-height: $line-height-relaxed;
+    color: $color-text-secondary;
+  }
 }
 
-.faqQuestion {
-  font-size: $font-size-sm;
-  font-weight: $font-weight-semibold;
-  color: $color-text-primary;
-  margin: 0 0 $spacing-2;
-}
-
-.faqAnswer {
-  font-size: $font-size-sm;
-  color: $color-text-secondary;
-  line-height: $line-height-relaxed;
+// ── 주목할 거래 ────────────────────────────────────────────────
+.hlList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: $spacing-8;
+  list-style: none;
   margin: 0;
+  padding: 0 $spacing-5;
+
+  @media (max-width: #{$bp-xl}) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hlItem {
+  @include flex(row, flex-start, center, $spacing-3);
+  padding: $spacing-3 0;
+  border-top: 1px solid $color-border;
+}
+
+.hlBadge {
+  flex: 0 0 auto;
+  min-width: 64px;
+  padding: 2px $spacing-2;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-semibold;
+  text-align: center;
+  border-radius: $radius-sm;
+  white-space: nowrap;
+}
+
+.hlHigh {
+  color: $color-price-up;
+  background: $color-danger-50;
+}
+
+.hlDrop {
+  color: $color-price-down;
+  background: $color-primary-50;
+}
+
+.hlMain {
+  flex: 1;
+  min-width: 0;
+  font-size: $font-size-sm;
+
+  > a {
+    display: block;
+    @include truncate(1);
+  }
+
+  .sub {
+    @include truncate(1);
+  }
+}
+
+.hlPrice {
+  @include flex(column, flex-start, flex-end, 2px);
+  flex: 0 0 auto;
+  font-size: $font-size-sm;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+
+  span:last-child {
+    font-size: $font-size-xs;
+  }
+}
+
+.hlNote {
+  margin-top: auto;
+  padding: $spacing-3 $spacing-5;
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  border-top: 1px solid $color-border;
 }

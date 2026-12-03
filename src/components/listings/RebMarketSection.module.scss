@@ -23,7 +23,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px $spacing-2;
-  background: linear-gradient(135deg, #dbeafe, #eff6ff);
+  background: linear-gradient(135deg, #dde8ff, #f3f7ff);
   color: $color-primary-700;
   border: 1px solid $color-primary-200;
   border-radius: $radius-sm;
@@ -113,7 +113,7 @@
   white-space: nowrap;
 
   &.up   { color: #dc2626; }
-  &.down { color: #2563eb; }
+  &.down { color: #2558ec; }
   &.flat { color: $color-text-secondary; }
 }
 
