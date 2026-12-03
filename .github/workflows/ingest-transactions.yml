@@ -16,3 +16,12 @@ jobs:
           curl -sf -X POST "${{ secrets.PROD_URL }}/api/cron/ingest?max=20&months=12&seoul=1" \
             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
             --max-time 120
+
+      # 수집이 끝난 뒤 대시보드 스냅샷을 다시 계산해 저장한다 (12개월 집계라 요청 시점에 계산하면 느리다).
+      # 수집 단계가 일부 실패(429 등)해도 기존 데이터로 갱신할 수 있게 별도 단계로 둔다.
+      - name: Refresh dashboard snapshot
+        if: always()
+        run: |
+          curl -sf -X POST "${{ secrets.PROD_URL }}/api/cron/refresh-dashboard" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            --max-time 120

@@ -56,6 +56,178 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 /**
+ * GET /api/transactions/prev?ids=["id1","id2"]
+ * 거래 id 목록에 대해 같은 단지·같은 면적(±1㎡)·같은 유형의 직전 거래를 돌려준다.
+ * 목록 응답을 느리게 만드는 거래당 조회를 분리해, 화면이 목록을 먼저 그린 뒤 채우게 한다.
+ */
+router.get('/prev', async (req: Request, res: Response) => {
+  try {
+    if (!supabaseAdmin) throw new Error('Supabase 미설정');
+    let ids: unknown;
+    try { ids = JSON.parse(String(req.query.ids ?? '[]')); } catch { ids = null; }
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50 || !ids.every(i => typeof i === 'string')) {
+      return res.status(400).json({ success: false, error: 'ids 가 올바르지 않습니다.' });
+    }
+
+    const { data, error } = await supabaseAdmin.from('transactions').select('*').in('id', ids as string[]);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as DbRow[];
+
+    const entries = await Promise.all(rows.map(async r => {
+      const area = Number(r.area);
+      const { data: prev } = await supabaseAdmin!
+        .from('transactions')
+        .select('price, deal_date')
+        .eq('district_code', r.district_code)
+        .eq('complex_name', r.complex_name)
+        .eq('deal_type', r.deal_type)
+        .gte('area', area - 1)
+        .lte('area', area + 1)
+        .lt('deal_date', r.deal_date)
+        .order('deal_date', { ascending: false })
+        .limit(1);
+      const p = prev?.[0] as { price: number; deal_date: string } | undefined;
+      return [r.id, { prevPrice: p?.price ?? null, prevDate: p?.deal_date ?? null }] as const;
+    }));
+
+    res.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    return res.json({ success: true, data: Object.fromEntries(entries) });
+  } catch (err) {
+    console.error('[/api/transactions/prev]', err);
+    return res.status(500).json({ success: false, error: '직전 거래 조회에 실패했습니다.' });
+  }
+});
+
+/**
+ * GET /api/transactions/list
+ * 실거래 목록 — 필터·정렬·페이지를 DB에서 처리한다 (필요한 한 페이지만 읽는다).
+ *
+ * Query params:
+ *   district  - 쉼표로 구분한 지역명 (예: "서울 강남구,서울 마포구"). 없으면 서울 전체
+ *   deal      - sale | lease | monthly (없으면 전체)
+ *   q         - 단지명/법정동 부분 일치
+ *   pmin pmax - 가격(만원)   amin amax - 면적(㎡)   fmin fmax - 층
+ *   sort      - dealDate(기본) | price | area | floor     dir - asc | desc(기본)
+ *   page      - 1부터 (기본 1)    size - 최대 50 (기본 20)
+ */
+const LIST_SORT: Record<string, string> = {
+  dealDate: 'deal_date', price: 'price', area: 'area', floor: 'floor',
+};
+const SEOUL_CODES = Object.entries(DISTRICT_CODES).filter(([n]) => n.startsWith('서울 ')).map(([, c]) => c);
+
+router.get('/list', async (req: Request, res: Response) => {
+  try {
+    if (!supabaseAdmin) throw new Error('Supabase 미설정');
+    const qs = req.query as Record<string, string | undefined>;
+
+    const codes = (qs.district ?? '')
+      .split(',').map(n => DISTRICT_CODES[n.trim()]).filter((c): c is string => !!c);
+    const size = Math.min(Math.max(parseInt(qs.size ?? '20', 10) || 20, 1), 50);
+    const page = Math.max(parseInt(qs.page ?? '1', 10) || 1, 1);
+    const sortCol = LIST_SORT[qs.sort ?? ''] ?? 'deal_date';
+    const asc = qs.dir === 'asc';
+    const num = (k: string) => {
+      const v = qs[k];
+      if (v === undefined || v === '') return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    };
+
+    let query = supabaseAdmin
+      .from('transactions')
+      .select('*', { count: 'exact' })
+      .in('district_code', codes.length ? codes : SEOUL_CODES);
+
+    if (qs.deal && ['sale', 'lease', 'monthly'].includes(qs.deal)) query = query.eq('deal_type', qs.deal);
+    // PostgREST 필터 구문을 깨는 문자( , ( ) % _ \ )는 제거한다
+    const q = (qs.q ?? '').replace(/[,()%_\*]/g, ' ').trim().slice(0, 40);
+    if (q) query = query.or(`complex_name.ilike.%${q}%,neighborhood.ilike.%${q}%`);
+    const [pmin, pmax, amin, amax, fmin, fmax] = ['pmin', 'pmax', 'amin', 'amax', 'fmin', 'fmax'].map(num);
+    if (pmin !== undefined) query = query.gte('price', pmin);
+    if (pmax !== undefined) query = query.lte('price', pmax);
+    if (amin !== undefined) query = query.gte('area', amin);
+    if (amax !== undefined) query = query.lte('area', amax);
+    if (fmin !== undefined) query = query.gte('floor', fmin);
+    if (fmax !== undefined) query = query.lte('floor', fmax);
+
+    const from = (page - 1) * size;
+    const { data, error, count } = await query
+      .order(sortCol, { ascending: asc, nullsFirst: false })
+      .order('deal_date', { ascending: false })
+      .order('id')
+      .range(from, from + size - 1);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as DbRow[];
+
+    // 직전 거래가는 별도 엔드포인트(/prev)로 나눠서 받는다. 목록을 먼저 보여주기 위해서다.
+    const items = rows.map(rowToTx);
+
+    res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    return res.json({ success: true, data: { items, total: count ?? 0, page, size } });
+  } catch (err) {
+    console.error('[/api/transactions/list]', err);
+    return res.status(500).json({ success: false, error: '실거래 목록 조회에 실패했습니다.' });
+  }
+});
+
+/**
+ * GET /api/transactions/recent
+ * 구 단위 최근 실거래 + 같은 단지·같은 면적의 직전 거래가 (대시보드 '최근 실거래' 표용)
+ *
+ * Query params:
+ *   district - 지역명 (필수)
+ *   dealType - sale | lease | monthly (기본 sale)
+ *   limit    - 최대 20 (기본 8)
+ */
+router.get('/recent', async (req: Request, res: Response) => {
+  try {
+    const { district, dealType = 'sale' } = req.query as Record<string, string>;
+    const limit = Math.min(Math.max(parseInt((req.query.limit as string) ?? '8', 10) || 8, 1), 20);
+    const code = DISTRICT_CODES[district];
+    if (!code) return res.status(400).json({ success: false, error: `알 수 없는 지역입니다: ${district}` });
+    if (!['sale', 'lease', 'monthly'].includes(dealType)) {
+      return res.status(400).json({ success: false, error: 'dealType 이 올바르지 않습니다.' });
+    }
+    if (!supabaseAdmin) throw new Error('Supabase 미설정');
+
+    const { data, error } = await supabaseAdmin
+      .from('transactions')
+      .select('*')
+      .eq('district_code', code)
+      .eq('deal_type', dealType)
+      .order('deal_date', { ascending: false })
+      .order('id')
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as DbRow[];
+
+    // 같은 단지·같은 면적(±1㎡)의 직전 거래
+    const items = await Promise.all(rows.map(async r => {
+      const area = Number(r.area);
+      const { data: prev } = await supabaseAdmin!
+        .from('transactions')
+        .select('price, deal_date')
+        .eq('district_code', code)
+        .eq('complex_name', r.complex_name)
+        .eq('deal_type', dealType)
+        .gte('area', area - 1)
+        .lte('area', area + 1)
+        .lt('deal_date', r.deal_date)
+        .order('deal_date', { ascending: false })
+        .limit(1);
+      const p = prev?.[0] as { price: number; deal_date: string } | undefined;
+      return { ...rowToTx(r), prevPrice: p?.price ?? null, prevDate: p?.deal_date ?? null };
+    }));
+
+    res.set('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=600');
+    return res.json({ success: true, data: items });
+  } catch (err) {
+    console.error('[/api/transactions/recent]', err);
+    return res.status(500).json({ success: false, error: '최근 실거래 조회에 실패했습니다.' });
+  }
+});
+
+/**
  * GET /api/transactions/complex-stats
  * 단지별 매매 통계 — DB 기반
  */
