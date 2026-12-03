@@ -118,6 +118,7 @@ export async function fetchSaleTransactions(
   const header = res.data?.response?.header;
   if (header?.resultCode !== '000') {
     console.warn(`[fetchSaleTransactions] API 오류: ${header?.resultCode} - ${header?.resultMsg}`);
+    console.warn(`[fetchSaleTransactions] 응답 본문(앞 300자): ${String(typeof res.data === 'string' ? res.data : JSON.stringify(res.data)).slice(0, 300)}`);
     return [];
   }
 
@@ -210,6 +211,7 @@ export async function fetchLeaseTransactions(
   const header = res.data?.response?.header;
   if (header?.resultCode !== '000') {
     console.warn(`[fetchLeaseTransactions] API 오류: ${header?.resultCode} - ${header?.resultMsg}`);
+    console.warn(`[fetchLeaseTransactions] 응답 본문(앞 300자): ${String(typeof res.data === 'string' ? res.data : JSON.stringify(res.data)).slice(0, 300)}`);
     return [];
   }
 
