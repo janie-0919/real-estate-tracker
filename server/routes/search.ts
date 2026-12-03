@@ -68,7 +68,8 @@ router.get('/', async (req: Request, res: Response) => {
     .sort((a, b) => b.latestDate.localeCompare(a.latestDate))
     .slice(0, limit);
 
-  res.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+  // 빈 결과는 캐시하지 않는다: 수집이 진행되면 곧 채워지는데, 빈 응답이 엣지에 남으면 계속 '없음'으로 보인다
+  res.set('Cache-Control', results.length === 0 ? 'no-store' : 'public, s-maxage=60, stale-while-revalidate=300');
   return res.json({ success: true, data: results });
 });
 
