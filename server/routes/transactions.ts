@@ -2,7 +2,8 @@ import { Router, type Request, type Response } from 'express';
 import { fetchSaleTransactions, aggregateByComplex, getRecentMonths } from '../services/rebTransactions.js';
 import { DISTRICT_CODES, type Transaction } from '../types.js';
 import { cache, TTL, txCacheKey } from '../services/cache.js';
-import { queryTransactions, rowToTx, monthRange, sinceMonths, dealTypesFor } from '../services/transactionsDb.js';
+import { queryTransactions, rowToTx, monthRange, sinceMonths, dealTypesFor, type DbRow } from '../services/transactionsDb.js';
+import { supabaseAdmin } from '../services/supabaseAdmin.js';
 
 const router = Router();
 
@@ -91,6 +92,58 @@ router.get('/complex-stats', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[/api/transactions/complex-stats]', err);
     return res.status(500).json({ success: false, error: '통계 조회 실패' });
+  }
+});
+
+/**
+ * GET /api/transactions/latest?items=[{"district":"서울 서대문구","name":"DMC에코자이"}, ...]
+ * 즐겨찾기처럼 여러 단지의 "최근 매매 1건 / 최근 전월세 1건"만 한 번에 조회한다.
+ * 단지마다 6개월치 거래 전체를 내려받던 것을 요청 1회·소량 응답으로 줄인다.
+ */
+router.get('/latest', async (req: Request, res: Response) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ success: false, error: 'DB가 설정되지 않았습니다.' });
+
+    let items: Array<{ district: string; name: string }>;
+    try {
+      items = JSON.parse(String(req.query.items ?? '[]'));
+    } catch {
+      return res.status(400).json({ success: false, error: 'items 형식이 올바르지 않습니다.' });
+    }
+    if (!Array.isArray(items)) return res.status(400).json({ success: false, error: 'items 는 배열이어야 합니다.' });
+    items = items
+      .filter(i => i && typeof i.district === 'string' && typeof i.name === 'string')
+      .slice(0, 30);
+
+    const db = supabaseAdmin;
+    const latestOf = async (district: string, name: string, types: string[]) => {
+      const { data, error } = await db
+        .from('transactions')
+        .select('*')
+        .eq('district', district)
+        .eq('complex_name', name)
+        .in('deal_type', types)
+        .order('deal_date', { ascending: false })
+        .limit(1);
+      if (error) throw new Error(error.message);
+      return data && data.length ? rowToTx(data[0] as DbRow) : null;
+    };
+
+    const entries = await Promise.all(
+      items.map(async ({ district, name }) => {
+        const [sale, lease] = await Promise.all([
+          latestOf(district, name, ['sale']),
+          latestOf(district, name, ['lease', 'monthly']),
+        ]);
+        return [`${district}|${name}`, { sale, lease }] as const;
+      }),
+    );
+
+    res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    return res.json({ success: true, data: Object.fromEntries(entries) });
+  } catch (err) {
+    console.error('[/api/transactions/latest]', err);
+    return res.status(500).json({ success: false, error: '최근 거래 조회 실패' });
   }
 });
 

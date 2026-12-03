@@ -27,14 +27,14 @@ function saveLocal(items: FavoriteComplex[]) {
 }
 
 export function useFavoriteComplexes() {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const queryClient = useQueryClient();
 
   // ── 비로그인: localStorage ──────────────────────────────────
   const [localFavs, setLocalFavs] = useState<FavoriteComplex[]>(loadLocal);
 
   // ── 로그인: Supabase DB ─────────────────────────────────────
-  const { data: dbFavs = [] } = useQuery({
+  const { data: dbFavs = [], isLoading: dbLoading } = useQuery({
     queryKey: ['favorites', user?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -49,6 +49,7 @@ export function useFavoriteComplexes() {
       }));
     },
     enabled: !!user,
+    staleTime: 1000 * 60 * 5,
   });
 
   // 로그인 시 localStorage → DB 마이그레이션 (최초 1회)
@@ -161,5 +162,8 @@ export function useFavoriteComplexes() {
     }
   }, [user, clearMutation]);
 
-  return { favorites, toggle, isFavorite, remove, clear };
+  // 인증 확인 중이거나 로그인 사용자의 DB 목록을 받는 중이면 로딩 (빈 상태 깜빡임 방지)
+  const isLoading = authLoading || (!!user && dbLoading);
+
+  return { favorites, toggle, isFavorite, remove, clear, isLoading };
 }

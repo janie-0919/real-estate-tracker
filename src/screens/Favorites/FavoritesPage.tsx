@@ -1,23 +1,25 @@
 'use client';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from '@/compat/router';
 import { useFavoriteComplexes, type FavoriteComplex } from '@/hooks/useFavoriteComplexes';
-import { useTransactions } from '@/hooks/useTransactions';
 import { useAuth } from '@/contexts/AuthContext';
-import { type RealTransaction } from '@/services/api';
+import { api, type RealTransaction } from '@/services/api';
 import { formatPrice, formatDateShort } from '@/utils/format';
 import EmptyState from '@/components/ui/EmptyState';
 import Button from '@/components/ui/Button';
 import styles from './FavoritesPage.module.scss';
 
-function FavoriteCard({ fav, onRemove }: { fav: FavoriteComplex; onRemove: () => void }) {
-  const { data: transactions, isLoading } = useTransactions({
-    district: fav.district,
-    complex: fav.name,
-    dealType: 'all',
-  });
+type LatestMap = Record<string, { sale: RealTransaction | null; lease: RealTransaction | null }>;
 
-  const recentSale = transactions?.find(t => t.dealType === 'sale');
-  const recentLease = transactions?.find(t => t.dealType === 'lease' || t.dealType === 'monthly');
+function FavoriteCard({ fav, latest, isLoading, onRemove }: {
+  fav: FavoriteComplex;
+  latest?: { sale: RealTransaction | null; lease: RealTransaction | null };
+  isLoading: boolean;
+  onRemove: () => void;
+}) {
+  const recentSale = latest?.sale ?? undefined;
+  const recentLease = latest?.lease ?? undefined;
 
   const detailUrl = `/complex-detail?name=${encodeURIComponent(fav.name)}&district=${encodeURIComponent(fav.district)}`;
 
@@ -79,9 +81,23 @@ function StatRow({ tx }: { tx: RealTransaction }) {
 }
 
 export default function FavoritesPage() {
-  const { favorites, remove, clear } = useFavoriteComplexes();
+  const { favorites, remove, clear, isLoading: favsLoading } = useFavoriteComplexes();
   const { user } = useAuth();
   const location = useLocation();
+
+  // 모든 즐겨찾기의 최근 거래를 요청 1회로 조회 (단지마다 따로 부르지 않음)
+  const items = useMemo(
+    () => favorites.map(f => ({ district: f.district, name: f.name })),
+    [favorites],
+  );
+  const { data: latestMap, isLoading: latestLoading } = useQuery<LatestMap>({
+    queryKey: ['favorites-latest', items],
+    queryFn: () => api.getLatestByComplexes(items),
+    enabled: items.length > 0,
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
+    placeholderData: prev => prev,
+  });
 
   return (
     <div className={styles.page}>
@@ -90,7 +106,7 @@ export default function FavoritesPage() {
           <h1 className={styles.title}>즐겨찾기</h1>
           <p className={styles.sub}>관심 단지를 모아보세요</p>
         </div>
-        <span className={styles.count}>{favorites.length}개 단지</span>
+        <span className={styles.count}>{favsLoading ? '불러오는 중…' : `${favorites.length}개 단지`}</span>
       </div>
 
       {!user && (
@@ -107,7 +123,18 @@ export default function FavoritesPage() {
         </div>
       )}
 
-      {favorites.length === 0 ? (
+      {favsLoading ? (
+        <div className={styles.grid}>
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className={styles.complexCard} aria-hidden>
+              <div className={styles.skeletonRow} style={{ width: '60%' }} />
+              <div className={styles.skeletonRow} style={{ width: '35%' }} />
+              <div className={styles.skeletonRow} />
+              <div className={styles.skeletonRow} style={{ width: '70%' }} />
+            </div>
+          ))}
+        </div>
+      ) : favorites.length === 0 ? (
         <EmptyState
           icon={
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -129,6 +156,8 @@ export default function FavoritesPage() {
               <FavoriteCard
                 key={`${fav.district}_${fav.name}`}
                 fav={fav}
+                latest={latestMap?.[`${fav.district}|${fav.name}`]}
+                isLoading={latestLoading}
                 onRemove={() => remove(fav.name, fav.district)}
               />
             ))}

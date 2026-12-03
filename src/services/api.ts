@@ -331,6 +331,14 @@ export const api = {
     return request<DashboardData>('/dashboard');
   },
 
+  /** 여러 단지의 최근 매매/전월세 1건씩 (즐겨찾기용, 요청 1회) */
+  getLatestByComplexes(items: Array<{ district: string; name: string }>) {
+    return request<Record<string, { sale: RealTransaction | null; lease: RealTransaction | null }>>(
+      '/transactions/latest',
+      { items: JSON.stringify(items) },
+    );
+  },
+
   /** 단지명 검색 (DB 조회 — 구 선택 불필요, district는 선택 필터) */
   search(params: { q: string; district?: string }) {
     return request<SearchResult[]>('/search', params);
