@@ -37,7 +37,7 @@ export default function GuidePage() {
   return (
     <div className={styles.page}>
       <header className={styles.head}>
-        <Link to="/" className={styles.back}>← 대시보드</Link>
+        <Link to="/" className={styles.back}>← 홈</Link>
         <h1 className={styles.title}>데이터 기준 · FAQ</h1>
         <p className={styles.lead}>화면의 숫자가 어떻게 만들어지는지 정리했습니다.</p>
       </header>

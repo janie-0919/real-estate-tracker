@@ -28,7 +28,7 @@ router.get('/', async (req: Request, res: Response) => {
   }
 
   // %, _ 는 LIKE 와일드카드이므로 이스케이프
-  const pattern = `%${q.replace(/[\%_]/g, m => `\${m}`)}%`;
+  const pattern = `%${q.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
   let query = supabaseAdmin
     .from('transactions')
     .select('id, deal_type, complex_name, district, neighborhood, price, monthly_rent, area, floor, deal_date')

@@ -140,7 +140,7 @@ router.get('/list', async (req: Request, res: Response) => {
 
     if (qs.deal && ['sale', 'lease', 'monthly'].includes(qs.deal)) query = query.eq('deal_type', qs.deal);
     // PostgREST 필터 구문을 깨는 문자( , ( ) % _ \ )는 제거한다
-    const q = (qs.q ?? '').replace(/[,()%_\*]/g, ' ').trim().slice(0, 40);
+    const q = (qs.q ?? '').replace(/[,()%_\\*]/g, ' ').trim().slice(0, 40);
     if (q) query = query.or(`complex_name.ilike.%${q}%,neighborhood.ilike.%${q}%`);
     const [pmin, pmax, amin, amax, fmin, fmax] = ['pmin', 'pmax', 'amin', 'amax', 'fmin', 'fmax'].map(num);
     if (pmin !== undefined) query = query.gte('price', pmin);

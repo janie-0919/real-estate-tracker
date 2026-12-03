@@ -129,7 +129,7 @@ export default function ComplexByNamePage() {
 
         {/* Breadcrumb */}
         <nav className={styles.breadcrumb}>
-          <Link to="/">대시보드</Link>
+          <Link to="/">홈</Link>
           <span>/</span>
           <Link to={`/listings?district=${encodeURIComponent(district)}`}>{district}</Link>
           <span>/</span>
