@@ -100,7 +100,7 @@ export default app;
 // Vercel serverless에서는 이 블록이 실행되지 않음
 if (process.env.VERCEL !== '1') {
   app.listen(PORT, () => {
-    console.log(`\n🏠 부동산 트래커 서버 시작`);
+    console.log(`\n🏠 서울 아파트 트래커 서버 시작`);
     console.log(`   URL: http://localhost:${PORT}`);
     console.log(`   Health: http://localhost:${PORT}/health`);
     if (!process.env.REB_API_KEY) {

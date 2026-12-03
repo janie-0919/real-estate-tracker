@@ -1,5 +1,5 @@
 'use client';
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useSearchParams, Link } from '@/compat/router';
 import type { FilterState } from '@/types';
 import { formatPrice, formatDate, formatDealType } from '@/utils/format';
@@ -20,6 +20,25 @@ const DEFAULT_FILTER: FilterState = {
 };
 
 const PAGE_SIZE = 20;
+
+// ── URL 파라미터 ↔ 필터 상태 ─────────────────────────────────────
+// 새로고침·뒤로가기·링크 공유에서도 필터가 유지되도록 URL을 단일 진실 공급원으로 쓴다.
+//   district=서울 강남구  deal=sale|lease|monthly  pmin/pmax(가격) amin/amax(면적) fmin/fmax(층)
+//   sort=price dir=asc  page=2  q=래미안
+const NUM_KEYS = [
+  ['priceMin', 'pmin'], ['priceMax', 'pmax'],
+  ['areaMin', 'amin'], ['areaMax', 'amax'],
+  ['floorMin', 'fmin'], ['floorMax', 'fmax'],
+] as const;
+const DEAL_TYPES = ['sale', 'lease', 'monthly'] as const;
+const SORT_FIELDS: TxSortField[] = ['dealDate', 'price', 'area', 'floor'];
+
+function readNum(params: URLSearchParams, key: string): number | undefined {
+  const raw = params.get(key);
+  if (raw === null || raw === '') return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
 const MOBILE_BREAKPOINT = 768;
 
 type TxSortField = 'dealDate' | 'price' | 'area' | 'floor';
@@ -120,21 +139,47 @@ function Pagination({ currentPage, totalPages, onChange }: PaginationProps) {
 }
 
 export default function ListingsPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const urlQuery = searchParams.get('q') ?? '';
-  const districtParam = searchParams.get('district');
+  const paramsKey = searchParams.toString();
 
-  const [filter, setFilter] = useState<FilterState>(() => ({
-    ...DEFAULT_FILTER,
-    districts: districtParam ? [districtParam] : [],
-  }));
+  // ── 필터/정렬/페이지: 모두 URL에서 파생 ──
+  const filter = useMemo<FilterState>(() => {
+    const p = new URLSearchParams(paramsKey);
+    const deal = p.get('deal');
+    const next: FilterState = {
+      ...DEFAULT_FILTER,
+      dealType: (DEAL_TYPES as readonly string[]).includes(deal ?? '') ? (deal as FilterState['dealType']) : 'all',
+      districts: p.get('district') ? p.get('district')!.split(',').filter(Boolean) : [],
+    };
+    for (const [field, key] of NUM_KEYS) {
+      const v = readNum(p, key);
+      if (v !== undefined) next[field] = v;
+    }
+    return next;
+  }, [paramsKey]);
+
+  const sortParam = searchParams.get('sort') as TxSortField | null;
+  const sortField: TxSortField = sortParam && SORT_FIELDS.includes(sortParam) ? sortParam : 'dealDate';
+  const sortDir: 'asc' | 'desc' = searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
+  const requestedPage = Math.max(1, Math.floor(readNum(searchParams, 'page') ?? 1));
+
+  /** 현재 URL 파라미터를 수정해 이동. 기본은 히스토리에 추가(push), 스크롤 유지 */
+  const updateParams = useCallback(
+    (mutate: (p: URLSearchParams) => void, opts?: { replace?: boolean; keepPage?: boolean }) => {
+      setSearchParams(prev => {
+        mutate(prev);
+        if (!opts?.keepPage) prev.delete('page');
+        return prev;
+      }, { replace: opts?.replace, scroll: false });
+    },
+    [setSearchParams],
+  );
+
   const [searchInput, setSearchInput] = useState(urlQuery);
-  const [sortField, setSortField] = useState<TxSortField>('dealDate');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [viewMode, setViewMode] = useState<'card' | 'table'>(
     () => (typeof window !== 'undefined' && window.innerWidth < MOBILE_BREAKPOINT ? 'card' : 'table'),
   );
-  const [currentPage, setCurrentPage] = useState(1);
 
   // 지역 피커: 선택된 시/도 (기본 서울)
   const [pickerSido, setPickerSido] = useState('서울');
@@ -148,15 +193,14 @@ export default function ListingsPage() {
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  useEffect(() => {
-    setFilter(prev => ({ ...prev, districts: districtParam ? [districtParam] : [] }));
-    setCurrentPage(1);
-  }, [districtParam]);
-
+  // 뒤로가기/링크 이동으로 q 가 바뀌면 입력창도 맞춘다
   useEffect(() => {
     setSearchInput(urlQuery);
-    setCurrentPage(1);
   }, [urlQuery]);
+
+  // 입력 중에는 즉시 필터링하고, URL 에는 잠시 뒤 replace 로 반영 (키 입력마다 히스토리가 쌓이지 않게)
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
 
   const selectedDistrict = filter.districts.length === 1 ? filter.districts[0] : undefined;
   const districtCode = selectedDistrict ? ALL_DISTRICT_CODE_MAP[selectedDistrict] : undefined;
@@ -186,31 +230,50 @@ export default function ListingsPage() {
     [filtered, sortField, sortDir],
   );
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  // 필터가 바뀌어 페이지 수가 줄어든 경우를 대비해 범위를 보정
+  const currentPage = Math.min(requestedPage, totalPages);
   const pageItems = useMemo(
     () => sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
     [sorted, currentPage],
   );
 
   const handleFilterChange = useCallback((f: FilterState) => {
-    setFilter(f);
-    setCurrentPage(1);
-  }, []);
+    updateParams(p => {
+      if (f.dealType === 'all') p.delete('deal'); else p.set('deal', f.dealType);
+      for (const [field, key] of NUM_KEYS) {
+        const v = f[field];
+        if (v === undefined || Number.isNaN(v)) p.delete(key); else p.set(key, String(v));
+      }
+      if (f.districts.length) p.set('district', f.districts.join(',')); else p.delete('district');
+    });
+  }, [updateParams]);
+
+  const handleReset = useCallback(() => {
+    updateParams(p => {
+      p.delete('deal');
+      for (const [, key] of NUM_KEYS) p.delete(key);
+    });
+  }, [updateParams]);
 
   const handleSortClick = useCallback((field: TxSortField, dir: 'asc' | 'desc') => {
-    setSortField(field);
-    setSortDir(dir);
-    setCurrentPage(1);
-  }, []);
+    updateParams(p => {
+      if (field === 'dealDate' && dir === 'desc') { p.delete('sort'); p.delete('dir'); }
+      else { p.set('sort', field); p.set('dir', dir); }
+    });
+  }, [updateParams]);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchInput(value);
-    setCurrentPage(1);
-  }, []);
+    clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      updateParams(p => { if (value) p.set('q', value); else p.delete('q'); }, { replace: true });
+    }, 400);
+  }, [updateParams]);
 
   const handlePageChange = useCallback((page: number) => {
-    setCurrentPage(page);
+    updateParams(p => { if (page > 1) p.set('page', String(page)); else p.delete('page'); }, { keepPage: true });
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [updateParams]);
 
   const activeFilterCount = [
     filter.priceMin, filter.priceMax,
@@ -274,7 +337,7 @@ export default function ListingsPage() {
       <ListingFilter
         filter={filter}
         onChange={handleFilterChange}
-        onReset={() => { setFilter(DEFAULT_FILTER); setCurrentPage(1); }}
+        onReset={handleReset}
       />
 
       {/* ── 지역 선택 피커 (지역 미선택 시) ── */}

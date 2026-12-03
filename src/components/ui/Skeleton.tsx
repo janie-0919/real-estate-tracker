@@ -25,7 +25,8 @@ export function Skeleton({ width, height = 16, borderRadius, className = '' }: S
 export function SkeletonCard() {
   return (
     <div className={styles.card}>
-      <Skeleton height={180} borderRadius="8px 8px 0 0" />
+      {/* 모서리는 바깥 카드(overflow: hidden)가 잘라주므로 radius를 따로 주지 않는다 */}
+      <Skeleton height={180} borderRadius="0" />
       <div className={styles.body}>
         <Skeleton height={20} width="60%" />
         <Skeleton height={14} width="40%" />
