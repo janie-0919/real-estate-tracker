@@ -3,7 +3,7 @@
  * /complex-detail?name=XXX&district=YYY
  * 실거래 데이터 기반 단지 상세 페이지 (mock 데이터 없이 공공API만 사용)
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useSearchParams, Link } from '@/compat/router';
 import {
   ResponsiveContainer,
@@ -27,13 +27,31 @@ import styles from './ComplexByNamePage.module.scss';
 const PAGE_SIZE = 20;
 
 export default function ComplexByNamePage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const name     = searchParams.get('name') ?? '';
   const district = searchParams.get('district') ?? '';
   const districtCode = district ? SEOUL_DISTRICT_CODE_MAP[district] : undefined;
 
-  const [page, setPage] = useState(1);
-  const [dealFilter, setDealFilter] = useState<'all' | 'sale' | 'lease' | 'monthly'>('all');
+  // 거래유형·페이지는 URL(deal, page)로 관리: 새로고침/뒤로가기/링크 공유에서도 유지된다
+  const dealParam = searchParams.get('deal');
+  const dealFilter: 'all' | 'sale' | 'lease' | 'monthly' =
+    dealParam === 'sale' || dealParam === 'lease' || dealParam === 'monthly' ? dealParam : 'all';
+  const requestedPage = Math.max(1, Math.floor(Number(searchParams.get('page')) || 1));
+
+  const setDealFilter = useCallback((type: 'all' | 'sale' | 'lease' | 'monthly') => {
+    setSearchParams(prev => {
+      if (type === 'all') prev.delete('deal'); else prev.set('deal', type);
+      prev.delete('page');
+      return prev;
+    }, { scroll: false });
+  }, [setSearchParams]);
+
+  const setPage = useCallback((page: number) => {
+    setSearchParams(prev => {
+      if (page > 1) prev.set('page', String(page)); else prev.delete('page');
+      return prev;
+    }, { scroll: false });
+  }, [setSearchParams]);
   const { toggle: toggleFav, isFavorite } = useFavoriteComplexes();
   const faved = isFavorite(name, district);
 
@@ -64,6 +82,7 @@ export default function ComplexByNamePage() {
   );
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const page = Math.min(requestedPage, totalPages);
   const pageItems  = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   // 요약 통계
@@ -211,7 +230,7 @@ export default function ComplexByNamePage() {
               <button
                 key={type}
                 className={`${styles.dealBtn} ${dealFilter === type ? styles.active : ''}`}
-                onClick={() => { setDealFilter(type); setPage(1); }}
+                onClick={() => setDealFilter(type)}
               >
                 {type === 'all' ? '전체' : type === 'sale' ? '매매' : type === 'lease' ? '전세' : '월세'}
               </button>
@@ -292,7 +311,7 @@ export default function ComplexByNamePage() {
               <div className={styles.pagination}>
                 <button
                   className={styles.pageBtn}
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                  onClick={() => setPage(Math.max(1, page - 1))}
                   disabled={page === 1}
                 >
                   ←
@@ -300,7 +319,7 @@ export default function ComplexByNamePage() {
                 <span className={styles.pageInfo}>{page} / {totalPages}</span>
                 <button
                   className={styles.pageBtn}
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                  onClick={() => setPage(Math.min(totalPages, page + 1))}
                   disabled={page === totalPages}
                 >
                   →

@@ -68,8 +68,16 @@ export function useNavigate() {
   };
 }
 
+export interface SetSearchParamsOptions {
+  /** true면 히스토리에 쌓지 않고 현재 항목을 교체 (입력 중 검색어 등) */
+  replace?: boolean;
+  /** false면 이동 후 스크롤을 맨 위로 올리지 않음 (필터 변경 등) */
+  scroll?: boolean;
+}
+
 type SetSearchParams = (
   next: URLSearchParams | Record<string, string> | ((prev: URLSearchParams) => URLSearchParams),
+  opts?: SetSearchParamsOptions,
 ) => void;
 
 export function useSearchParams(): [URLSearchParams, SetSearchParams] {
@@ -78,7 +86,7 @@ export function useSearchParams(): [URLSearchParams, SetSearchParams] {
   const params = useNextSearchParams();
   const current = new URLSearchParams(params?.toString() ?? '');
 
-  const setSearchParams: SetSearchParams = next => {
+  const setSearchParams: SetSearchParams = (next, opts) => {
     const usp =
       typeof next === 'function'
         ? next(new URLSearchParams(current.toString()))
@@ -86,7 +94,10 @@ export function useSearchParams(): [URLSearchParams, SetSearchParams] {
           ? next
           : new URLSearchParams(next);
     const qs = usp.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname);
+    const url = qs ? `${pathname}?${qs}` : pathname;
+    const nav = { scroll: opts?.scroll ?? true };
+    if (opts?.replace) router.replace(url, nav);
+    else router.push(url, nav);
   };
 
   return [current, setSearchParams];
