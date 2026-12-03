@@ -62,7 +62,7 @@ router.get('/', async (_req: Request, res: Response) => {
       // 빈 결과를 캐시/저장하면 키를 고쳐도 계속 '데이터 없음'이 반환되므로 저장하지 않는다
       console.error('[/api/dashboard] 집계 결과가 비어 있음 — API 키/외부 API 상태 확인 필요 (저장 안 함)');
       res.set('Cache-Control', 'no-store');
-      return res.status(502).json({ success: false, error: '실거래 데이터를 가져오지 못했습니다. 서버의 DATA_GO_KR_API_KEY 설정을 확인하세요.' });
+      return res.status(502).json({ success: false, error: '실거래 데이터를 가져오지 못했습니다. 서버 터미널 로그와 DATA_GO_KR_API_KEY 설정을 확인하세요.' });
     }
     cache.set(MASTER_KEY, data, TTL.MASTER);
     if (supabaseAdmin) {

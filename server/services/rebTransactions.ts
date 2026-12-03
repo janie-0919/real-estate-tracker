@@ -27,6 +27,7 @@
  *   DEAL_YMD    - 계약월 (YYYYMM, 예: 202407)
  */
 import axios from 'axios';
+import { parseStringPromise } from 'xml2js';
 import type { Transaction } from '../types.js';
 import { DISTRICT_NAME_BY_CODE } from '../types.js';
 
@@ -91,6 +92,15 @@ interface DataGoKrResponse<T> {
   };
 }
 
+/** data.go.kr 은 JSON 대신 XML 로 응답하는 경우가 있어, 어느 쪽이든 같은 형태로 정규화한다 */
+async function normalizeBody<T>(data: unknown): Promise<DataGoKrResponse<T> | undefined> {
+  if (typeof data === 'string') {
+    if (!data.trimStart().startsWith('<')) return undefined;
+    return (await parseStringPromise(data, { explicitArray: false, trim: true })) as DataGoKrResponse<T>;
+  }
+  return data as DataGoKrResponse<T> | undefined;
+}
+
 export async function fetchSaleTransactions(
   districtCode: string,
   yearMonth: string,
@@ -115,14 +125,15 @@ export async function fetchSaleTransactions(
     return [];
   }
 
-  const header = res.data?.response?.header;
+  const parsed = await normalizeBody<AptTradeItem>(res.data);
+  const header = parsed?.response?.header;
   if (header?.resultCode !== '000') {
     console.warn(`[fetchSaleTransactions] API 오류: ${header?.resultCode} - ${header?.resultMsg}`);
     console.warn(`[fetchSaleTransactions] 응답 본문(앞 300자): ${String(typeof res.data === 'string' ? res.data : JSON.stringify(res.data)).slice(0, 300)}`);
     return [];
   }
 
-  const bodyItems = res.data?.response?.body?.items;
+  const bodyItems = parsed?.response?.body?.items;
   if (!bodyItems || typeof bodyItems !== 'object' || !('item' in bodyItems) || !bodyItems.item) return [];
 
   const items: AptTradeItem[] = Array.isArray(bodyItems.item)
@@ -208,14 +219,15 @@ export async function fetchLeaseTransactions(
     return [];
   }
 
-  const header = res.data?.response?.header;
+  const parsed = await normalizeBody<AptRentItem>(res.data);
+  const header = parsed?.response?.header;
   if (header?.resultCode !== '000') {
     console.warn(`[fetchLeaseTransactions] API 오류: ${header?.resultCode} - ${header?.resultMsg}`);
     console.warn(`[fetchLeaseTransactions] 응답 본문(앞 300자): ${String(typeof res.data === 'string' ? res.data : JSON.stringify(res.data)).slice(0, 300)}`);
     return [];
   }
 
-  const bodyItems = res.data?.response?.body?.items;
+  const bodyItems = parsed?.response?.body?.items;
   if (!bodyItems || typeof bodyItems !== 'object' || !('item' in bodyItems) || !bodyItems.item) return [];
 
   const items: AptRentItem[] = Array.isArray(bodyItems.item)
