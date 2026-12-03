@@ -59,3 +59,10 @@ export function buildListingsUrl(district: string | null, query: string): string
   const qs = params.toString();
   return qs ? `/listings?${qs}` : '/listings';
 }
+
+/** 단지명 검색 결과 페이지(/search) URL. 구는 선택 필터. */
+export function buildSearchUrl(district: string | null, query: string): string {
+  const params = new URLSearchParams({ q: query });
+  if (district) params.set('district', district);
+  return `/search?${params.toString()}`;
+}

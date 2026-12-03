@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from '@/compat/router';
 import type { RealTransaction, DashboardData } from '@/services/api';
-import { parseSearchQuery, buildListingsUrl } from '@/utils/search';
+import { parseSearchQuery, buildListingsUrl, buildSearchUrl } from '@/utils/search';
 import { formatPrice } from '@/utils/format';
 import { useDashboard } from '@/hooks/useDashboard';
 import TransactionCard from '@/components/listings/TransactionCard';
@@ -112,7 +112,7 @@ export default function HomePage({ initialDashboard }: HomePageProps) {
     e.preventDefault();
     if (!searchValue.trim()) return;
     const { district, query } = parseSearchQuery(searchValue.trim());
-    navigate(buildListingsUrl(district, query));
+    navigate(query ? buildSearchUrl(district, query) : buildListingsUrl(district, query));
   };
 
   return (

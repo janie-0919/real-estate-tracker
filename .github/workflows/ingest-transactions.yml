@@ -1,0 +1,18 @@
+name: Ingest transactions
+
+# 공공 API 쿼터 보호: 한 번에 소량(max)만 수집하고, 이어받기는 DB(ingest_progress)가 기억한다.
+# 20분마다 대시보드 전체를 재계산하던 이전 방식은 매매 API 쿼터를 소진시켰다.
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger ingest (서울 우선, 소량)
+        run: |
+          curl -sf -X POST "${{ secrets.PROD_URL }}/api/cron/ingest?max=20&months=12&seoul=1" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+            --max-time 120

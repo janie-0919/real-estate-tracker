@@ -161,6 +161,20 @@ export interface DashboardData {
   recentTx: Record<string, RealTransaction[]>;
 }
 
+export interface SearchResult {
+  complexName: string;
+  district: string;
+  neighborhood: string;
+  saleCount: number;
+  minSale: number;
+  maxSale: number;
+  latestDate: string;
+  recent: Array<{
+    id: string; deal_type: 'sale' | 'lease' | 'monthly'; price: number;
+    monthly_rent: number | null; area: number; floor: number | null; deal_date: string;
+  }>;
+}
+
 // ── API 함수 ──────────────────────────────────────────────────────
 
 /** 아파트 실거래가 목록 */
@@ -315,5 +329,10 @@ export const api = {
    */
   getDashboard() {
     return request<DashboardData>('/dashboard');
+  },
+
+  /** 단지명 검색 (DB 조회 — 구 선택 불필요, district는 선택 필터) */
+  search(params: { q: string; district?: string }) {
+    return request<SearchResult[]>('/search', params);
   },
 };

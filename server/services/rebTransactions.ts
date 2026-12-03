@@ -114,11 +114,24 @@ function releaseSlot(): void {
   else activeRequests--;
 }
 
-async function requestWithRetry<T>(url: string, params: Record<string, string | number>) {
+/** 수집(strict) 모드에서 외부 API 실패를 '데이터 없음'과 구분하기 위한 오류 */
+export class UpstreamError extends Error {
+  constructor(message: string, public status?: number) {
+    super(message);
+    this.name = 'UpstreamError';
+  }
+}
+
+export interface FetchOptions {
+  /** true면 실패 시 빈 배열 대신 UpstreamError를 던지고, 재시도도 1회로 제한한다 */
+  strict?: boolean;
+}
+
+async function requestWithRetry<T>(url: string, params: Record<string, string | number>, maxRetries = MAX_RETRIES) {
   await acquireSlot();
   try {
     let res = await axios.get<T>(url, { params, timeout: 10_000, validateStatus: () => true });
-    for (let attempt = 0; attempt < MAX_RETRIES && (res.status === 429 || res.status >= 500); attempt++) {
+    for (let attempt = 0; attempt < maxRetries && (res.status === 429 || res.status >= 500); attempt++) {
       await new Promise(r => setTimeout(r, 1000 * 2 ** attempt));
       res = await axios.get<T>(url, { params, timeout: 10_000, validateStatus: () => true });
     }
@@ -140,6 +153,7 @@ async function normalizeBody<T>(data: unknown): Promise<DataGoKrResponse<T> | un
 export async function fetchSaleTransactions(
   districtCode: string,
   yearMonth: string,
+  opts: FetchOptions = {},
 ): Promise<Transaction[]> {
   const res = await requestWithRetry<DataGoKrResponse<AptTradeItem>>(
     `${BASE_URL}/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev`,
@@ -150,10 +164,12 @@ export async function fetchSaleTransactions(
         numOfRows: 1000,
         pageNo: 1,
       },
+    opts.strict ? 1 : MAX_RETRIES,
   );
 
   if (res.status !== 200) {
     console.warn(`[fetchSaleTransactions] HTTP ${res.status} - districtCode:${districtCode} yearMonth:${yearMonth}`);
+    if (opts.strict) throw new UpstreamError(`HTTP ${res.status}`, res.status);
     return [];
   }
 
@@ -162,6 +178,7 @@ export async function fetchSaleTransactions(
   if (header?.resultCode !== '000') {
     console.warn(`[fetchSaleTransactions] API 오류: ${header?.resultCode} - ${header?.resultMsg}`);
     console.warn(`[fetchSaleTransactions] 응답 본문(앞 300자): ${String(typeof res.data === 'string' ? res.data : JSON.stringify(res.data)).slice(0, 300)}`);
+    if (opts.strict) throw new UpstreamError(`API 오류 ${header?.resultCode ?? ''} ${header?.resultMsg ?? ''}`.trim());
     return [];
   }
 
@@ -225,6 +242,7 @@ interface AptRentItem {
 export async function fetchLeaseTransactions(
   districtCode: string,
   yearMonth: string,
+  opts: FetchOptions = {},
 ): Promise<Transaction[]> {
   // 전월세 API: 실제 응답은 JSON (기술문서와 달리 XML이 아님)
   const res = await requestWithRetry<DataGoKrResponse<AptRentItem>>(
@@ -236,14 +254,17 @@ export async function fetchLeaseTransactions(
         numOfRows: 1000,
         pageNo: 1,
       },
+    opts.strict ? 1 : MAX_RETRIES,
   );
 
   if (res.status === 403) {
     console.warn(`[fetchLeaseTransactions] 403 Forbidden - data.go.kr에서 '아파트 전월세 신고 자료' 서비스 활용 신청 필요`);
+    if (opts.strict) throw new UpstreamError('HTTP 403', 403);
     return [];
   }
   if (res.status !== 200) {
     console.warn(`[fetchLeaseTransactions] HTTP ${res.status} - districtCode:${districtCode} yearMonth:${yearMonth}`);
+    if (opts.strict) throw new UpstreamError(`HTTP ${res.status}`, res.status);
     return [];
   }
 
@@ -252,6 +273,7 @@ export async function fetchLeaseTransactions(
   if (header?.resultCode !== '000') {
     console.warn(`[fetchLeaseTransactions] API 오류: ${header?.resultCode} - ${header?.resultMsg}`);
     console.warn(`[fetchLeaseTransactions] 응답 본문(앞 300자): ${String(typeof res.data === 'string' ? res.data : JSON.stringify(res.data)).slice(0, 300)}`);
+    if (opts.strict) throw new UpstreamError(`API 오류 ${header?.resultCode ?? ''} ${header?.resultMsg ?? ''}`.trim());
     return [];
   }
 

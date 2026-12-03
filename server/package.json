@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "tsx watch index.ts",
     "build": "tsc",
+    "ingest": "tsx scripts/ingest.ts",
     "start": "node dist/index.js"
   },
   "dependencies": {

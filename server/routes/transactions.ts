@@ -1,21 +1,20 @@
 import { Router, type Request, type Response } from 'express';
-import { fetchSaleTransactions, fetchTransactionRange, aggregateByComplex, getRecentMonths } from '../services/rebTransactions.js';
+import { fetchSaleTransactions, aggregateByComplex, getRecentMonths } from '../services/rebTransactions.js';
 import { DISTRICT_CODES, type Transaction } from '../types.js';
-import { cache, TTL, txCacheKey, txRangeCacheKey } from '../services/cache.js';
+import { cache, TTL, txCacheKey } from '../services/cache.js';
+import { queryTransactions, rowToTx, monthRange, sinceMonths, dealTypesFor } from '../services/transactionsDb.js';
 
 const router = Router();
 
 /**
  * GET /api/transactions
- * 실거래가 조회
- *
- * ✅ 최적화: 월별 캐시 키(txCacheKey)를 사용해 다른 엔드포인트와 캐시 공유
+ * 실거래가 조회 — DB(transactions 테이블) 기반, 외부 API 호출 없음
  *
  * Query params:
- *   district   - 지역명 (예: "서울 서초구") or districtCode (예: "11650")
+ *   district / districtCode - 지역명 또는 시군구코드 (필수)
  *   yearMonth  - 조회 연월 (예: "202401"), 없으면 최근 6개월
- *   dealType   - "sale" | "lease" | "all" (기본: "all")
- *   complex    - 단지명 필터 (선택)
+ *   dealType   - "sale" | "lease" | "monthly" | "all" (기본: "all")
+ *   complex    - 단지명 부분 일치 (선택)
  *   area       - 면적 필터 (선택, ±10㎡ 범위)
  */
 router.get('/', async (req: Request, res: Response) => {
@@ -24,120 +23,55 @@ router.get('/', async (req: Request, res: Response) => {
 
     const code = districtCode ?? DISTRICT_CODES[district];
     if (!code) {
-      return res.status(400).json({
-        success: false,
-        error: `알 수 없는 지역입니다: ${district}. 지원 지역: ${Object.keys(DISTRICT_CODES).join(', ')}`,
-      });
+      return res.status(400).json({ success: false, error: `알 수 없는 지역입니다: ${district}` });
     }
 
     const months = yearMonth ? [yearMonth] : getRecentMonths(6);
-    const fetchType = dealType === 'monthly' ? 'lease' : dealType as 'sale' | 'lease' | 'all';
+    const range = yearMonth ? monthRange(yearMonth) : { from: sinceMonths(6), to: undefined };
 
-    let transactions: Transaction[];
+    const rows = await queryTransactions({
+      districtCode: code,
+      from: range.from,
+      to: range.to,
+      dealTypes: dealTypesFor(dealType),
+      complex: complex || undefined,
+    });
+    let transactions: Transaction[] = rows.map(rowToTx);
 
-    if (months.length === 1) {
-      // 단일 달
-    }
-      if (months.length === 1) {
-        const key = txCacheKey(code, months[0], fetchType);
-        let txs = cache.get<Transaction[]>(key);
-        if (!txs) {
-          txs = await fetchTransactionRange(code, months, fetchType);
-        if (txs.length > 0) cache.set(key, txs, TTL.TRANSACTION);
-      }
-      transactions = txs ?? [];
-    } else {
-      // 여러 달
-      const rangeKey = txRangeCacheKey(code, months, fetchType);
-      const rangeCached = cache.get<Transaction[]>(rangeKey);
-      if (rangeCached) {
-        transactions = rangeCached;
-      } else {
-        const txArrays = await Promise.all(
-          months.map(async ym => {
-            const key = txCacheKey(code, ym, fetchType);
-            let txs = cache.get<Transaction[]>(key);
-            if (!txs) {
-              txs = await fetchTransactionRange(code, [ym], fetchType);
-              if (txs.length > 0) cache.set(key, txs, TTL.TRANSACTION);
-            }
-            return txs ?? [];
-          }),
-        );
-        transactions = txArrays.flat();
-        if (transactions.length > 0) cache.set(rangeKey, transactions, TTL.TRANSACTION);
-      }
-    }
-
-    // monthly 필터
-    if (dealType === 'monthly') {
-      transactions = transactions.filter(t => t.dealType === 'monthly');
-    }
-
-    // 단지명 필터
-    if (complex) {
-      transactions = transactions.filter(t => t.complexName.includes(complex));
-    }
-
-    // 면적 필터
     if (area) {
       const areaNum = parseFloat(area);
       transactions = transactions.filter(t => Math.abs(t.area - areaNum) <= 10);
     }
 
-    // 날짜 내림차순 정렬
-    transactions.sort((a, b) => b.dealDate.localeCompare(a.dealDate));
-
     return res.json({
       success: true,
-      data: transactions,
+      data: transactions, // 쿼리에서 이미 deal_date 내림차순
       meta: { totalCount: transactions.length, districtCode: code, months },
     });
   } catch (err) {
     console.error('[/api/transactions]', err);
-    return res.status(500).json({
-      success: false,
-      error: '실거래가 조회에 실패했습니다. API 키를 확인해주세요.',
-    });
+    return res.status(500).json({ success: false, error: '실거래가 조회에 실패했습니다.' });
   }
 });
 
 /**
  * GET /api/transactions/complex-stats
- * 단지별 실거래 통계
- *
- * ✅ 최적화: 월별 캐시 키로 공유 캐시 활용
+ * 단지별 매매 통계 — DB 기반
  */
 router.get('/complex-stats', async (req: Request, res: Response) => {
   try {
     const { district, districtCode, months = '3', minCount = '1' } = req.query as Record<string, string>;
-
     const code = districtCode ?? DISTRICT_CODES[district];
     if (!code) {
       return res.status(400).json({ success: false, error: '지역 코드가 없습니다.' });
     }
 
-    const monthList = getRecentMonths(parseInt(months, 10));
-    const cacheKey = `complex-stats:${code}:${monthList.join('-')}`;
-
-    let stats = cache.get<ReturnType<typeof aggregateByComplex>>(cacheKey);
-    if (!stats) {
-      // 월별 캐시 활용
-      const txArrays = await Promise.all(
-        monthList.map(async ym => {
-          const key = txCacheKey(code, ym, 'sale');
-          let txs = cache.get<Transaction[]>(key);
-          if (!txs) {
-            txs = await fetchSaleTransactions(code, ym);
-            if (txs.length > 0) cache.set(key, txs, TTL.TRANSACTION);
-          }
-          return txs ?? [];
-        }),
-      );
-      const allTxs = txArrays.flat();
-      stats = aggregateByComplex(allTxs);
-      if (stats.size > 0) cache.set(cacheKey, stats, TTL.DISTRICT);
-    }
+    const rows = await queryTransactions({
+      districtCode: code,
+      from: sinceMonths(parseInt(months, 10)),
+      dealTypes: ['sale'],
+    });
+    const stats = aggregateByComplex(rows.map(rowToTx));
 
     const minCountNum = parseInt(minCount, 10);
     const result = Array.from(stats.values())
@@ -294,9 +228,7 @@ router.get('/national-stats', async (_req: Request, res: Response) => {
 
 /**
  * GET /api/transactions/price-trend
- * 지역 월별 평균 가격 추이
- *
- * ✅ 최적화: 공유 캐시 활용
+ * 지역 월별 평균 매매가 추이 — DB 기반
  */
 router.get('/price-trend', async (req: Request, res: Response) => {
   try {
@@ -304,26 +236,23 @@ router.get('/price-trend', async (req: Request, res: Response) => {
     const code = districtCode ?? DISTRICT_CODES[district];
     if (!code) return res.status(400).json({ success: false, error: '지역 코드가 없습니다.' });
 
-    const monthList = getRecentMonths(parseInt(months, 10));
-    const results: { yearMonth: string; avgPrice: number; count: number }[] = [];
+    const rows = await queryTransactions({
+      districtCode: code,
+      from: sinceMonths(parseInt(months, 10)),
+      dealTypes: ['sale'],
+    });
 
-    await Promise.all(
-      monthList.map(async ym => {
-        const key = txCacheKey(code, ym, 'sale');
-        let txs = cache.get<Transaction[]>(key);
-        if (!txs) {
-          txs = await fetchSaleTransactions(code, ym);
-          if (txs.length > 0) cache.set(key, txs, TTL.TRANSACTION);
-        }
-        const list = txs ?? [];
-        if (list.length > 0) {
-          const avg = Math.round(list.reduce((s, t) => s + t.price, 0) / list.length);
-          results.push({ yearMonth: ym, avgPrice: avg, count: list.length });
-        }
-      }),
-    );
-
-    results.sort((a, b) => a.yearMonth.localeCompare(b.yearMonth));
+    const byMonth = new Map<string, { sum: number; count: number }>();
+    for (const r of rows) {
+      const ym = r.deal_date.slice(0, 7).replace('-', '');
+      const m = byMonth.get(ym) ?? { sum: 0, count: 0 };
+      m.sum += r.price;
+      m.count++;
+      byMonth.set(ym, m);
+    }
+    const results = [...byMonth.entries()]
+      .map(([yearMonth, m]) => ({ yearMonth, avgPrice: Math.round(m.sum / m.count), count: m.count }))
+      .sort((a, b) => a.yearMonth.localeCompare(b.yearMonth));
 
     return res.json({ success: true, data: results });
   } catch (err) {

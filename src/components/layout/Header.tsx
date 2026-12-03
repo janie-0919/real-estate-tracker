@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from '@/compat/router';
-import { parseSearchQuery, buildListingsUrl } from '@/utils/search';
+import { parseSearchQuery, buildListingsUrl, buildSearchUrl } from '@/utils/search';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFavoriteDistricts } from '@/hooks/useFavoriteDistricts';
 import styles from './Header.module.scss';
@@ -23,7 +23,7 @@ export default function Header() {
     e.preventDefault();
     if (!searchValue.trim()) return;
     const { district, query } = parseSearchQuery(searchValue.trim());
-    navigate(buildListingsUrl(district, query));
+    navigate(query ? buildSearchUrl(district, query) : buildListingsUrl(district, query));
     setMenuOpen(false);
   };
 
