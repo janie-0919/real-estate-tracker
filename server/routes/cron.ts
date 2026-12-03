@@ -11,7 +11,7 @@
  * x-cron-secret 헤더가 CRON_SECRET 환경변수와 일치해야 실행된다.
  */
 import { Router, type Request, type Response } from 'express';
-import { computeDashboardData } from '../services/dashboardAggregator.js';
+import { computeDashboardData, isEmptyDashboard } from '../services/dashboardAggregator.js';
 import { cache, TTL } from '../services/cache.js';
 import { supabaseAdmin, DASHBOARD_CACHE_TABLE } from '../services/supabaseAdmin.js';
 
@@ -27,6 +27,9 @@ router.post('/refresh-dashboard', async (req: Request, res: Response) => {
 
   try {
     const data = await computeDashboardData();
+    if (isEmptyDashboard(data)) {
+      return res.status(502).json({ success: false, error: '집계 결과가 비어 있어 갱신하지 않음 (API 키 확인)' });
+    }
     cache.set(MASTER_KEY, data, TTL.MASTER);
 
     if (supabaseAdmin) {

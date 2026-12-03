@@ -11,6 +11,16 @@ const nextConfig = {
   sassOptions: {
     includePaths: [path.join(__dirname, 'src')],
   },
+  // 개발 시 /api 요청을 Express 백엔드(3001)로 프록시 (기존 Vite proxy 대체)
+  async rewrites() {
+    if (process.env.NODE_ENV !== 'development') return [];
+    return [
+      {
+        source: '/api/:path*',
+        destination: `http://localhost:${process.env.API_PORT ?? 3001}/api/:path*`,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

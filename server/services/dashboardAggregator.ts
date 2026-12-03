@@ -51,6 +51,11 @@ export interface DashboardData {
   recentTx: Record<string, Transaction[]>;
 }
 
+/** 외부 API 실패/키 미설정으로 집계가 전부 비었는지 판별 (이런 결과는 캐시·저장하면 안 됨) */
+export function isEmptyDashboard(data: DashboardData): boolean {
+  return data.nationalStats.totalCount === 0;
+}
+
 /** 서울 구별 요약 계산 */
 function calcDistrictSummary(txs: Transaction[], district: string) {
   if (txs.length === 0) return { district, count: 0, avgPrice: 0, maxPrice: 0, minPrice: 0 };
