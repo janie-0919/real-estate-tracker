@@ -99,7 +99,7 @@ export default function LoginPage() {
             <path d="M6 22L16 10L26 22H6Z" fill="white" opacity="0.9" />
             <rect x="12" y="16" width="8" height="6" fill="#1E40AF" />
           </svg>
-          <span>부동산 트래커</span>
+          <span>서울 아파트 트래커</span>
         </Link>
 
         <div className={styles.card}>

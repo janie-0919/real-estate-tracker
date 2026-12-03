@@ -407,7 +407,7 @@ export default function HomePage({ initialDashboard }: HomePageProps) {
           <h2 className={styles.sectionTitle}>실거래가 데이터는 이렇게 만들어집니다</h2>
         </div>
         <p className={styles.infoText}>
-          부동산 트래커는 국토교통부 아파트 실거래가 공개시스템 API를 주기적으로 수집해
+          서울 아파트 트래커는 국토교통부 아파트 실거래가 공개시스템 API를 주기적으로 수집해
           지역별·단지별로 집계합니다. 표시되는 금액은 등기 접수일이 아닌 <strong>신고 시점</strong> 기준이며,
           계약 해제(취소)로 신고된 건은 통계에서 제외합니다.
         </p>
@@ -428,7 +428,7 @@ export default function HomePage({ initialDashboard }: HomePageProps) {
             <dt className={styles.faqQuestion}>Q. 실거래가와 매물 호가는 어떻게 다른가요?</dt>
             <dd className={styles.faqAnswer}>
               실거래가는 실제로 계약이 체결되어 국토교통부에 신고된 금액이고, 부동산 매물 사이트의
-              호가는 매도인이 희망하는 가격입니다. 부동산 트래커는 신고 완료된 실거래가만 다룹니다.
+              호가는 매도인이 희망하는 가격입니다. 서울 아파트 트래커는 신고 완료된 실거래가만 다룹니다.
             </dd>
           </div>
           <div className={styles.faqItem}>
