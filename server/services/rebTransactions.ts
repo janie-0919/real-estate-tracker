@@ -92,6 +92,42 @@ interface DataGoKrResponse<T> {
   };
 }
 
+// ── 요청 제한 ────────────────────────────────────────────────────
+// data.go.kr 은 동시/단시간 요청이 많으면 429 로 거절한다.
+// 모든 호출이 이 함수를 거치도록 해서 동시 요청 수를 제한하고, 429/5xx 는 대기 후 재시도한다.
+const MAX_CONCURRENT_REQUESTS = 3;
+const MAX_RETRIES = 4;
+let activeRequests = 0;
+const waiters: Array<() => void> = [];
+
+async function acquireSlot(): Promise<void> {
+  if (activeRequests < MAX_CONCURRENT_REQUESTS) {
+    activeRequests++;
+    return;
+  }
+  await new Promise<void>(resolve => waiters.push(resolve));
+}
+
+function releaseSlot(): void {
+  const next = waiters.shift();
+  if (next) next();
+  else activeRequests--;
+}
+
+async function requestWithRetry<T>(url: string, params: Record<string, string | number>) {
+  await acquireSlot();
+  try {
+    let res = await axios.get<T>(url, { params, timeout: 10_000, validateStatus: () => true });
+    for (let attempt = 0; attempt < MAX_RETRIES && (res.status === 429 || res.status >= 500); attempt++) {
+      await new Promise(r => setTimeout(r, 1000 * 2 ** attempt));
+      res = await axios.get<T>(url, { params, timeout: 10_000, validateStatus: () => true });
+    }
+    return res;
+  } finally {
+    releaseSlot();
+  }
+}
+
 /** data.go.kr 은 JSON 대신 XML 로 응답하는 경우가 있어, 어느 쪽이든 같은 형태로 정규화한다 */
 async function normalizeBody<T>(data: unknown): Promise<DataGoKrResponse<T> | undefined> {
   if (typeof data === 'string') {
@@ -105,19 +141,15 @@ export async function fetchSaleTransactions(
   districtCode: string,
   yearMonth: string,
 ): Promise<Transaction[]> {
-  const res = await axios.get<DataGoKrResponse<AptTradeItem>>(
+  const res = await requestWithRetry<DataGoKrResponse<AptTradeItem>>(
     `${BASE_URL}/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev`,
     {
-      params: {
         serviceKey: SERVICE_KEY,
         LAWD_CD: districtCode,
         DEAL_YMD: yearMonth,
         numOfRows: 1000,
         pageNo: 1,
       },
-      timeout: 10_000,
-      validateStatus: () => true,  // HTTP 에러코드도 응답으로 처리 (throw 방지)
-    },
   );
 
   if (res.status !== 200) {
@@ -195,19 +227,15 @@ export async function fetchLeaseTransactions(
   yearMonth: string,
 ): Promise<Transaction[]> {
   // 전월세 API: 실제 응답은 JSON (기술문서와 달리 XML이 아님)
-  const res = await axios.get<DataGoKrResponse<AptRentItem>>(
+  const res = await requestWithRetry<DataGoKrResponse<AptRentItem>>(
     `${BASE_URL}/RTMSDataSvcAptRent/getRTMSDataSvcAptRent`,
     {
-      params: {
         serviceKey: SERVICE_KEY,
         LAWD_CD: districtCode,
         DEAL_YMD: yearMonth,
         numOfRows: 1000,
         pageNo: 1,
       },
-      timeout: 10_000,
-      validateStatus: () => true,
-    },
   );
 
   if (res.status === 403) {
